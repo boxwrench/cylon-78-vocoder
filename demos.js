@@ -9,12 +9,14 @@ let activeProp = -1;
 const atlas = new Image();
 function initProps() {
   props.forEach(([name],id)=>el('demoPick').add(new Option(name,id)));
-  atlas.onload = ()=>{ if (!rawHelmetSource) loadProp(); };
+  atlas.onload = ()=>{ if (!rawHelmetSource && !imageRequest) loadProp(); };
   atlas.onerror = ()=>showToast('Demo art unavailable. You can still upload an image.');
   atlas.src = 'props.png';
 }
 function loadProp() {
   if (!atlas.naturalWidth) return;
+  imageRequest++;
+  gifScene = null;
   const choice = el('demoPick').value;
   activeProp = choice === 'auto' ? voiceProp[voiceIndex] : Number(choice);
   const [name,tile] = props[activeProp];
@@ -35,7 +37,9 @@ function loadProp() {
 function setPropControls(){
   for (const id of ['eraseStaticEyeToggle','showVisorGuideToggle']) el(id).parentElement.style.display = activeProp>0?'none':'';
   el('eraseStaticEyeToggle').parentElement.style.display = activeProp >= 0 ? 'none' : '';
-  el('resetVisor').hidden = activeProp>0;
+  el('resetVisor').hidden = !!gifScene || activeProp>0;
+  el('scanningRedEyeToggle').parentElement.parentElement.style.display = gifScene ? 'none' : '';
+  el('scanSlidersRow').style.display = gifScene ? 'none' : '';
 }
 function drawInstrument(g,w,h,t,rms) {
   g.save();

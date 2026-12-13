@@ -38,3 +38,22 @@ In **Video studio**, choose **Follow voice** to select a scene automatically, or
 Use GitHub Pages or the local server described above for MP4 export. Opening the HTML as a local file can block the browser from encoding the artwork.
 
 The Collective uses pitch-shifted layers for microphone and file input. Typed speech uses seven SAM configurations. Dry Modulator preserves the single source. Processed Collective WAVs are stereo.
+
+## Animated GIF to MP4
+
+1. In **Video studio**, drop an animated GIF onto the image box or preview. The preview shows the frame count and loop length.
+2. Type a narration or choose a soundtrack, then use **Preview Sync** to play from the beginning.
+3. Select **Export MP4**. The animation repeats through the soundtrack. The last loop ends with the audio. Use **Load scene** to switch back to a built-in demo.
+
+GIFs play without the helmet scanner. Subtitles still work. The browser samples the GIF timeline at the video frame rate, so very short frames may be skipped. Delays below 20 ms use a 100 ms fallback. Transparency appears over a dark background. The browser processes the file locally using [omggif 1.0.10](https://github.com/deanm/omggif), bundled with its license in [vendor/omggif.js](vendor/omggif.js). The separate Python script still uses static images.
+
+## Roadmap
+
+Ideas for future updates, in no fixed order.
+
+- **Media inputs** — animated WebP and MP4/WebM backgrounds with replacement audio.
+- **Playback** — speed control, reverse, ping-pong, repeat counts, hold the final frame or fit one cycle to the narration.
+- **Visual effects** — optional scanner over GIFs and audio-reactive motion controls.
+- **Reference Lab** — compare local reference clips with generated speech using A/B playback and side-by-side spectrograms.
+- **Voice tools** — customizable effects chains, musical MIDI vocoding and a multi-voice dialogue sequencer.
+- **Sharing** — shareable preset links, batch exports and offline installation.
