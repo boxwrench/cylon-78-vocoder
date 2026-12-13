@@ -47,6 +47,16 @@ The Collective uses pitch-shifted layers for microphone and file input. Typed sp
 
 GIFs play without the helmet scanner. Subtitles still work. The browser samples the GIF timeline at the video frame rate, so very short frames may be skipped. Delays below 20 ms use a 100 ms fallback. Transparency appears over a dark background. The browser processes the file locally using [omggif 1.0.10](https://github.com/deanm/omggif), bundled with its license in [vendor/omggif.js](vendor/omggif.js). The separate Python script still uses static images.
 
+## Reference Lab
+
+With Exterminator selected, **Try two-clip tuning** loads a 33 Hz ring, 60% clarity, 1.6× pitch and 1150 Hz resonance. Click Exterminator again to restore its defaults.
+
+Select a voice, then type the same words as the reference or load a recording of yourself saying them in the file tab. Open **Reference Lab** under the voice bank and select a short, clean reference clip. WAV and MP3 are good choices. Video works only when the browser can decode its audio. Processing stays local.
+
+**Match reference** compares up to six seconds from the start of each clip. It tests carrier and clarity settings, with pitch and resonance variations for Exterminator and clarity alone for The Collective. Exterminator scans carrier settings from 40 to 110 Hz (20 to 55 Hz ring modulation) and clarity up to 75%. A second pass checks nearby settings around the closest result, including the current voice. The plots show time from left to right and frequency from 100 Hz to 8 kHz from bottom to top. Brighter areas have more energy.
+
+Compare **Current** with the five ranked alternatives using the level-matched A/B buttons. The score measures the average spectral shape across the clip. A lower difference can reflect the speaker, music or recording quality as well as the effect. Listen before choosing **Apply selection**, then **Save** to keep it in this browser. Rerun the comparison after changing the source.
+
 ## Roadmap
 
 Ideas for future updates, in no fixed order.
@@ -54,6 +64,5 @@ Ideas for future updates, in no fixed order.
 - **Media inputs** — animated WebP and MP4/WebM backgrounds with replacement audio.
 - **Playback** — speed control, reverse, ping-pong, repeat counts, hold the final frame or fit one cycle to the narration.
 - **Visual effects** — optional scanner over GIFs and audio-reactive motion controls.
-- **Reference Lab** — compare local reference clips with generated speech using A/B playback and side-by-side spectrograms.
 - **Voice tools** — customizable effects chains, musical MIDI vocoding and a multi-voice dialogue sequencer.
 - **Sharing** — shareable preset links, batch exports and offline installation.

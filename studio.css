@@ -120,3 +120,11 @@ main input[type=range]::-moz-range-thumb {width:24px;height:27px;border:2px outs
 #meter {width:136px;height:62px;border:5px solid #292723;border-radius:7px;background:radial-gradient(ellipse at bottom,#fff2b7,#ebce8a 68%,#aa8449);box-shadow:inset 1px 3px 7px #47230099,0 2px #fff8,0 -1px 2px #111}
 @media(max-width:950px){#meter{display:none}}
 @media(max-width:640px){#voices button{padding:9px 4px}}
+#lab {margin:16px 0;padding:12px;color:#ddd;line-height:1.5}
+#lab summary {cursor:pointer;color:#ffbc79}
+#lab p,#lab input,#lab canvas {margin:10px 0;font-size:12px}
+#lab input,#lab canvas {display:block;width:100%;min-width:0}
+#lab button {margin:3px 0;font-size:12px}
+#lab button:disabled {opacity:.5}
+#lab button[aria-pressed=true] {border-color:#ffbc79;color:#ffbc79}
+#labStatus {color:#ffbc79}

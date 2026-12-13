@@ -438,6 +438,15 @@
 <div id="voices"></div>
 <div id="readout" aria-live="polite"><div id="sound">Classic sawtooth vocoder</div><div id="credit">Inspired by Cylons · Battlestar Galactica (1978)</div></div>
 <div id="memory"><select id="saved" aria-label="Saved presets"></select><button id="storeVoice">Save</button><button id="deleteVoice">Delete</button></div>
+<details id="lab">
+<summary>REFERENCE LAB</summary>
+<p>Choose a voice above. Type the same line in the speech editor or load your own take in File. Add a clean reference below. Each comparison uses the first 6 seconds.</p>
+<button hidden id="dalekFit">Try two-clip tuning</button>
+<label>Reference clip<input id="refClip" type="file" accept="audio/*,video/*"></label>
+<div><button id="matchRef">Match reference</button> <button id="stopRef">Stop</button></div>
+<p id="labStatus" role="status">Audio stays in this browser.</p>
+<div id="labResults"></div>
+</details>
 <h2>SOUNDBOARD</h2><div id="pads"></div>
 <button id="editPads">Edit pads</button> <small>Playing a pad replaces the text.</small>
 <p class="mt-4"><small>Unofficial fan project. Original audio effects inspired by science fiction. No affiliation with or endorsement by the creators or rights holders.</small></p>
@@ -765,6 +774,7 @@
   </script>
   <!-- Voice bank and audio effects -->
   <script src="studio.js"></script>
+  <script src="reference.js"></script>
   <script src="vendor/omggif.js"></script>
   <script src="gif.js"></script>
   <script src="demos.js"></script>
@@ -1157,7 +1167,7 @@ if __name__ == "__main__":
       preloadedTtsPackage = null;
       presetState[key] = val;
       if (key === "carrier_hz") {
-        document.getElementById("carrierVal").textContent = `${val.toFixed(1)} Hz`;
+        document.getElementById("carrierVal").textContent = voiceIndex===3 ? `${val.toFixed(1)} Hz · ${(val/2).toFixed(2)} Hz ring` : `${val.toFixed(1)} Hz`;
         if (carrierOsc1 && audioCtx) {
           carrierOsc1.frequency.setTargetAtTime(val, audioCtx.currentTime, 0.02);
           ringOsc?.frequency.setTargetAtTime([3,8].includes(voiceIndex) ? val / 2 : val, audioCtx.currentTime, 0.02);
@@ -1461,7 +1471,7 @@ if __name__ == "__main__":
       const outGain = ctx.createGain();
       outGain.gain.value = 0.88;
 
-      colorVoice(ctx, modBus, vocoderSum, vocWet, carrierHz);
+      colorVoice(ctx, modBus, vocoderSum, vocWet, carrierHz, opts.effect);
       if (voiceIndex === 4) modBus.cast = {wet:vocWet, dry:dryGain, detail:consonantHP, analysis:analysisInput};
       modBus.connect(consonantHP).connect(conWet);
       modBus.connect(dryGain);
@@ -1928,6 +1938,7 @@ if __name__ == "__main__":
     }
 
     function stopPlayback() {
+      stopLabAudio();
       clearTimeout(playbackStopTimer);
       playbackStopTimer = null;
       previewSyncStartTime = null;

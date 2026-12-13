@@ -59,17 +59,18 @@ function shiftVoice(ctx,input,ratio) {
   return sum;
 }
 
-function raisedVoice(ctx,input) {
-  const sum = shiftVoice(ctx,input,1.25);
+let effectSettings = [1.25,1350];
+function raisedVoice(ctx,input,[ratio,frequency]) {
+  const sum = shiftVoice(ctx,input,ratio);
   const nasal = ctx.createBiquadFilter();
   nasal.type = 'peaking';
-  nasal.frequency.value = 1350;
+  nasal.frequency.value = frequency;
   nasal.Q.value = 3;
   nasal.gain.value = 9;
   return sum.connect(nasal);
 }
 
-function colorVoice(ctx, input, robot, output, hz) {
+function colorVoice(ctx, input, robot, output, hz, effect=effectSettings) {
   function route(source, volume, delay, frequency, type='lowpass') {
     const filter = ctx.createBiquadFilter();
     filter.type = type;
@@ -88,7 +89,7 @@ function colorVoice(ctx, input, robot, output, hz) {
     ring.gain.value = 0;
     oscillator.connect(ring.gain);
     oscillator.start();
-    const raised = raisedVoice(ctx,input);
+    const raised = raisedVoice(ctx,input,effect);
     route(raised.connect(ring), 1.95, 0, 4200);
     route(raised,.38,0,540,'highpass');
     return;
@@ -151,7 +152,9 @@ function colorVoice(ctx, input, robot, output, hz) {
   } else robot.connect(output);
 }
 
-function chooseVoice(index, values=bank[index].slice(3)) {
+function chooseVoice(index, values=bank[index].slice(3), effect=[1.25,1350]) {
+  resetLab();
+  effectSettings = effect;
   stopPlayback();
   if (vocoderBuilt) {
     masterOutGain.disconnect();
@@ -161,6 +164,10 @@ function chooseVoice(index, values=bank[index].slice(3)) {
     vocoderBuilt = false;
   }
   voiceIndex = index;
+  el('dalekFit').hidden = index!==3;
+  el('carrierSlider').min = index===3 ? 40 : 65;
+  el('carrierSlider').step = index===3 ? .1 : .5;
+  el('claritySlider').max = index===3 ? .75 : .45;
   el('carrierSlider').parentElement.hidden = index===4;
   if (activeProp >= 0 && el('demoPick').value === 'auto') loadProp();
   [...el('voices').children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
@@ -199,13 +206,13 @@ function setupStudio() {
   }
   saved.onchange = ()=>{
     const p = library[saved.value];
-    if (p) chooseVoice(p.id,p.values);
+    if (p) chooseVoice(p.id,p.values,p.effect);
   };
   el('storeVoice').onclick = ()=>{
     const name = prompt('Save on this browser as',bank[voiceIndex][0])?.trim();
     if (!name) return;
     const {carrier_hz,clarity,speed,pause_ms} = presetState;
-    if (persist([...library,{name,id:voiceIndex,values:[carrier_hz,clarity,speed,pause_ms]}])) {
+    if (persist([...library,{name,id:voiceIndex,effect:effectSettings,values:[carrier_hz,clarity,speed,pause_ms]}])) {
       saved.value = library.length-1;
       showToast('Saved on this browser');
     }
