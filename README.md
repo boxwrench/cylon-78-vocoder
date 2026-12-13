@@ -30,3 +30,9 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | Phantom Signal | Paranormal radio | Noise-based whisper, reversed reverb and echo with 240 ms of monitoring delay |
 
 Select a voice and play a soundboard pad to audition it. Pads replace the text in the editor. Pad edits last for the session. **Save** stores the selected effect and four tuning settings in this browser. The downloadable Python script supports the original vocoder only.
+
+## Video scenes
+
+In **Video studio**, choose **Follow voice** to select a scene automatically, or pick a scene to keep it across voice changes. The eight scenes share four original AI-generated prop images. Canvas draws the moving visor, optics, network, spectrum, radar and dial effects. Upload your own image for a custom scanner. Use **Load scene** to return to the selected demo.
+
+Use GitHub Pages or the local server described above for MP4 export. Opening the HTML as a local file can block the browser from encoding the artwork.

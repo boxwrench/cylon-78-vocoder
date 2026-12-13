@@ -151,6 +151,7 @@ function chooseVoice(index, values=bank[index].slice(3)) {
     vocoderBuilt = false;
   }
   voiceIndex = index;
+  if (activeProp >= 0 && el('demoPick').value === 'auto') loadProp();
   [...el('voices').children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
   el('credit').textContent = 'Inspired by ' + bank[index][1];
   el('sound').textContent = bank[index][2];

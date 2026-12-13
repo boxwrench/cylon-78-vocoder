@@ -506,7 +506,7 @@
         <div id="sectionMp4Wrapper" class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Wrap .WAV as .MP4 with Scanning Red Eye & Subtitles</h2>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Video studio & Subtitles</h2>
               <p class="text-xs text-slate-400">Preloaded from your typed text & timed cues (or drop a custom .WAV)</p>
             </div>
             <div class="flex items-center gap-2">
@@ -576,6 +576,12 @@
           </div>
 
           <!-- Interactive Visor Canvas -->
+          <label class="flex flex-wrap items-center gap-2 my-3 text-sm">Demo scene
+            <select id="demoPick" class="bg-slate-950 p-2 rounded" onchange="loadProp()">
+              <option value="auto">Follow voice</option>
+            </select>
+            <button class="p-2 text-xs" onclick="loadProp()">Load scene</button>
+          </label>
           <div
             ondragover="event.preventDefault();"
             ondrop="handleVideoDrop(event, 'auto')"
@@ -589,7 +595,7 @@
               <div class="flex flex-wrap items-center gap-3">
                 <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-red-300">
                   <input id="scanningRedEyeToggle" type="checkbox" checked onchange="onToggleScanningRedEye()" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
-                  Scanning red eye
+                  Scene animation
                 </label>
                 <label class="inline-flex cursor-pointer items-center gap-1.5 text-slate-300">
                   <input id="eraseStaticEyeToggle" type="checkbox" checked onchange="rebuildCleanedHelmetCanvas()" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
@@ -607,7 +613,7 @@
           <div id="scanSlidersRow" class="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 transition-opacity">
             <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3">
               <div class="mb-1 flex items-center justify-between">
-                <label for="scanSpeedSlider" class="text-xs font-medium text-slate-300">Eye Scan Speed</label>
+                <label for="scanSpeedSlider" class="text-xs font-medium text-slate-300">Motion speed</label>
                 <span id="scanSpeedVal" class="mono text-xs font-semibold text-red-400">0.75 Hz</span>
               </div>
               <input id="scanSpeedSlider" type="range" min="0.25" max="1.80" step="0.05" value="0.75" class="w-full" oninput="updateVideoParam('scanHz', parseFloat(this.value))" />
@@ -615,7 +621,7 @@
 
             <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3">
               <div class="mb-1 flex items-center justify-between">
-                <label for="eyeGlowSlider" class="text-xs font-medium text-slate-300">Eye Glow & Size</label>
+                <label for="eyeGlowSlider" class="text-xs font-medium text-slate-300">Glow intensity</label>
                 <span id="eyeGlowVal" class="mono text-xs font-semibold text-red-400">1.00x</span>
               </div>
               <input id="eyeGlowSlider" type="range" min="0.50" max="1.80" step="0.05" value="1.00" class="w-full" oninput="updateVideoParam('eyeScale', parseFloat(this.value))" />
@@ -652,11 +658,11 @@
               Preview Sync
             </button>
 
-            <button onclick="loadDemoHelmet()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:border-red-500/50 hover:bg-slate-700 transition">
+            <button onclick="el('demoPick').value=0;loadProp()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:border-red-500/50 hover:bg-slate-700 transition">
               Load Demo Helmet
             </button>
 
-            <button onclick="resetVisorBox()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 transition">
+            <button id="resetVisor" onclick="resetVisorBox()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 transition">
               Reset Visor Box
             </button>
 
@@ -758,6 +764,7 @@
   </script>
   <!-- Voice bank and audio effects -->
   <script src="studio.js"></script>
+  <script src="demos.js"></script>
   <script>
     const presetState = {
       voice: "am_adam",
@@ -2190,7 +2197,7 @@ if __name__ == "__main__":
       }
 
       updateMp4CliCommand();
-      showToast(enabled ? "Scanning red eye enabled" : "Scanning red eye disabled");
+      showToast(enabled ? "Scene animation enabled" : "Scene animation disabled");
     }
 
     function updateVideoParam(key, val) {
@@ -2217,111 +2224,6 @@ if __name__ == "__main__":
       visorRect = { ...defaultVisorRect };
       rebuildCleanedHelmetCanvas();
       showToast("Visor alignment reset");
-    }
-
-    function loadDemoHelmet() {
-      const c = document.createElement("canvas");
-      c.width = 768;
-      c.height = 768;
-      const ctx = c.getContext("2d");
-
-      const bg = ctx.createRadialGradient(384, 300, 40, 384, 384, 480);
-      bg.addColorStop(0, "#242c3a");
-      bg.addColorStop(0.55, "#11161f");
-      bg.addColorStop(1, "#06080c");
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 768, 768);
-
-      const dome = ctx.createLinearGradient(160, 120, 608, 650);
-      dome.addColorStop(0, "#cbd5e1");
-      dome.addColorStop(0.32, "#64748b");
-      dome.addColorStop(0.55, "#94a3b8");
-      dome.addColorStop(0.82, "#334155");
-      dome.addColorStop(1, "#1e293b");
-
-      ctx.fillStyle = dome;
-      ctx.beginPath();
-      ctx.moveTo(384, 96);
-      ctx.bezierCurveTo(540, 96, 610, 220, 614, 370);
-      ctx.lineTo(628, 520);
-      ctx.lineTo(540, 680);
-      ctx.lineTo(384, 710);
-      ctx.lineTo(228, 680);
-      ctx.lineTo(140, 520);
-      ctx.lineTo(154, 370);
-      ctx.bezierCurveTo(158, 220, 228, 96, 384, 96);
-      ctx.closePath();
-      ctx.fill();
-
-      const crest = ctx.createLinearGradient(356, 96, 412, 390);
-      crest.addColorStop(0, "#f8fafc");
-      crest.addColorStop(0.5, "#94a3b8");
-      crest.addColorStop(1, "#475569");
-      ctx.fillStyle = crest;
-      ctx.beginPath();
-      ctx.moveTo(384, 88);
-      ctx.lineTo(418, 130);
-      ctx.lineTo(408, 360);
-      ctx.lineTo(360, 360);
-      ctx.lineTo(350, 130);
-      ctx.closePath();
-      ctx.fill();
-
-      ctx.fillStyle = "#1e293b";
-      ctx.beginPath();
-      ctx.moveTo(270, 550);
-      ctx.lineTo(498, 550);
-      ctx.lineTo(470, 665);
-      ctx.lineTo(298, 665);
-      ctx.closePath();
-      ctx.fill();
-      ctx.strokeStyle = "#475569";
-      ctx.lineWidth = 4;
-      for (let gx = 296; gx <= 472; gx += 22) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 562);
-        ctx.lineTo(gx, 654);
-        ctx.stroke();
-      }
-
-      ctx.fillStyle = "#0f172a";
-      ctx.beginPath();
-      roundRectPath(ctx, 148, 378, 472, 132, 22);
-      ctx.fill();
-
-      ctx.fillStyle = "#090b10";
-      ctx.beginPath();
-      roundRectPath(ctx, 166, 396, 436, 96, 16);
-      ctx.fill();
-
-      const eyeGlow = ctx.createRadialGradient(384, 444, 4, 384, 444, 62);
-      eyeGlow.addColorStop(0, "rgba(255, 240, 240, 1)");
-      eyeGlow.addColorStop(0.25, "rgba(239, 68, 68, 0.95)");
-      eyeGlow.addColorStop(1, "rgba(239, 68, 68, 0)");
-      ctx.fillStyle = eyeGlow;
-      ctx.beginPath();
-      ctx.arc(384, 444, 62, 0, Math.PI * 2);
-      ctx.fill();
-
-      const img = new Image();
-      img.onload = () => {
-        rawHelmetSource = img;
-        defaultVisorRect = { ...SQUARE_VISOR_RECT };
-        visorRect = { ...SQUARE_VISOR_RECT };
-        document.getElementById("videoImageLabel").textContent = "1. Image: demo-centurion.png";
-        const canvasEl = document.getElementById("videoPreviewCanvas");
-        if (canvasEl) {
-          canvasEl.classList.remove("cursor-pointer");
-          canvasEl.classList.add("cursor-crosshair");
-        }
-        const hintEl = document.getElementById("visorCanvasHint");
-        if (hintEl) {
-          hintEl.textContent = "Drag inside red box to move visor slit; drag corners to resize";
-        }
-        rebuildCleanedHelmetCanvas();
-        showToast("Loaded demo Cylon helmet");
-      };
-      img.src = c.toDataURL("image/png");
     }
 
     function drawEmptyHelmetPrompt(ctx, w, h, t) {
@@ -2414,7 +2316,7 @@ if __name__ == "__main__":
       ctx.drawImage(rawHelmetSource, 0, 0, w, h);
 
       const eraseEnabled = document.getElementById("eraseStaticEyeToggle")?.checked ?? true;
-      if (eraseEnabled) {
+      if (eraseEnabled && activeProp < 0) {
         const x0 = Math.max(0, Math.floor(visorRect.x * w));
         const y0 = Math.max(0, Math.floor(visorRect.y * h));
         const rw = Math.max(4, Math.min(w - x0, Math.floor(visorRect.w * w)));
@@ -2465,6 +2367,10 @@ if __name__ == "__main__":
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
+        activeProp = -1;
+        setPropControls();
+        el('showVisorGuideToggle').checked = true;
+        el('videoPreviewCanvas').style.cursor = 'crosshair';
         rawHelmetSource = img;
         const aspect = (img.naturalWidth || img.width) / Math.max(1, img.naturalHeight || img.height);
         defaultVisorRect = aspect >= 1.35 ? { ...WIDE_VISOR_RECT } : { ...SQUARE_VISOR_RECT };
@@ -2543,6 +2449,7 @@ if __name__ == "__main__":
           document.getElementById("videoImageInput")?.click();
           return;
         }
+        if (activeProp > 0) return;
         const { nx, ny } = getNormPos(clientX, clientY);
         const padX = 0.025;
         const padY = 0.035;
@@ -2574,6 +2481,7 @@ if __name__ == "__main__":
 
       const onPointerMove = (clientX, clientY) => {
         if (!visorDragState) return;
+        if (activeProp > 0) return;
         const { nx, ny } = getNormPos(clientX, clientY);
         if (visorDragState.mode === "move") {
           visorRect.x = Math.max(0, Math.min(1 - visorRect.w, nx - visorDragState.offsetX));
@@ -2712,6 +2620,11 @@ if __name__ == "__main__":
       ctx.clearRect(0, 0, w, h);
       ctx.drawImage(cleanedHelmetCanvas, 0, 0, w, h);
 
+      if (activeProp > 0) {
+        if (isScanningRedEyeEnabled()) drawInstrument(ctx,w,h,t,rms);
+        if (subtitleText) renderSubtitleOverlay(ctx,w,h,subtitleText);
+        return;
+      }
       const vx = visorRect.x * w;
       const vy = visorRect.y * h;
       const vw = visorRect.w * w;
@@ -3387,7 +3300,7 @@ if __name__ == "__main__":
           const showGuide = document.getElementById("showVisorGuideToggle")?.checked ?? true;
           let liveRms = 0;
           const analyserSource = isPlaying
-            ? (bandAnalysers[2] || previewAnalyser)
+            ? (previewSyncStartTime !== null ? previewAnalyser : scope)
             : null;
           if (analyserSource) {
             analyserSource.getByteTimeDomainData(fftBinData);
@@ -3503,6 +3416,7 @@ if __name__ == "__main__":
 
     async function initWorkbench() {
       setupStudio();
+      initProps();
       // Seed initial subtitle cues immediately so the UI renders populated on frame 1
       const initialText = (document.getElementById("ttsTextInput")?.value || "").trim() || PRESET_CUES[0];
       subtitleCues = distributeSubtitlesOverDuration(initialText, 3.2, 0.25);
