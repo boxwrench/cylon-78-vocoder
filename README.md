@@ -22,7 +22,7 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | --- | --- | --- |
 | Centurion, Imperious Leader, Heavy Buzz | The Cylons of *Battlestar Galactica* (1978) | Original three sawtooth vocoder settings |
 | Exterminator | The Daleks in *Doctor Who* | Pitch raised by 25%, nasal resonance and ring modulation |
-| The Collective | The Borg in *Star Trek* | Four staggered parts using dry speech, two independently filtered vocoder pitches and ring modulation |
+| The Collective | The Borg in *Star Trek* | Seven flat, individually synthesized voices in close unison, with gentle saturation and stereo spread |
 | Cyber Legion | Cybermen in *Doctor Who* | Triangle ring modulation, radio resonance and vocoder |
 | Signal Commander | Soundwave in *Transformers* | A second oscillator tuned a fifth above the first |
 | War Computer | WOPR in *WarGames* (1983) | Quantized speech and band-pass filtering |
@@ -36,3 +36,5 @@ Select a voice and play a soundboard pad to audition it. Pads replace the text i
 In **Video studio**, choose **Follow voice** to select a scene automatically, or pick a scene to keep it across voice changes. The eight scenes share four original AI-generated prop images. Canvas draws the moving visor, optics, network, spectrum, radar and dial effects. Upload your own image for a custom scanner. Use **Load scene** to return to the selected demo.
 
 Use GitHub Pages or the local server described above for MP4 export. Opening the HTML as a local file can block the browser from encoding the artwork.
+
+The Collective uses pitch-shifted layers for microphone and file input. Typed speech uses seven SAM configurations. Dry Modulator preserves the single source. Processed Collective WAVs are stereo.

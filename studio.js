@@ -4,7 +4,7 @@ const bank = [
   ['Imperious Leader','Battlestar Galactica (1978)','Low, deliberate carrier',70,.22,.81,420],
   ['Heavy Buzz','Cylons · Battlestar Galactica (1978)','Bright, dense buzz',88,.16,.88,300],
   ['Exterminator','Daleks · Doctor Who','Raised pitch, nasal whine and ring modulation',74,.12,.97,250],
-  ['The Collective','The Borg · Star Trek','Four voices · dry, low drone, high synth and metallic',78,.23,.89,350],
+  ['The Collective','The Borg · Star Trek','Seven voices · flat delivery, close unison, subtle stereo',78,.10,.89,350],
   ['Cyber Legion','Cybermen · Doctor Who','Metallic pulse and narrow radio resonance',94,.18,.94,325],
   ['Signal Commander','Soundwave · Transformers','Square wave and a perfect fifth',86,.15,.93,300],
   ['War Computer','WOPR · WarGames (1983)','Narrow band, quantized speech',102,.3,1.04,225],
@@ -17,7 +17,7 @@ let ringOsc;
 const el = id => document.getElementById(id);
 
 function carrierRatio() {
-  return ({4:1.81,6:1.5,8:.5})[voiceIndex] ?? 1.0035;
+  return ({6:1.5,8:.5})[voiceIndex] ?? 1.0035;
 }
 
 // Seeded noise keeps the whisper and reversed reverb consistent across renders.
@@ -34,7 +34,7 @@ function noiseBuffer(ctx, seconds, reverse=false) {
 
 // Two crossfaded delay ramps raise pitch without speeding up words.
 // A 0.25 second/second decrease in delay gives 1.25x playback pitch.
-function raisedVoice(ctx,input) {
+function shiftVoice(ctx,input,ratio) {
   const length = Math.round(.06 * ctx.sampleRate);
   const sum = ctx.createGain();
   for (const offset of [0,.5]) {
@@ -49,13 +49,18 @@ function raisedVoice(ctx,input) {
       const data = control.buffer.getChannelData(0);
       for (let i=0;i<length;i++) {
         const phase = (i/length + offset)%1;
-        data[i] = param === delay.delayTime ? .015*(1-phase) : Math.sin(Math.PI*phase)**2;
+        data[i] = param === delay.delayTime ?  .06*Math.abs(1-ratio)*(ratio>1 ? 1-phase : phase) : Math.sin(Math.PI*phase)**2;
       }
       control.loop = true;
       control.connect(param);
       control.start();
     }
   }
+  return sum;
+}
+
+function raisedVoice(ctx,input) {
+  const sum = shiftVoice(ctx,input,1.25);
   const nasal = ctx.createBiquadFilter();
   nasal.type = 'peaking';
   nasal.frequency.value = 1350;
@@ -88,10 +93,19 @@ function colorVoice(ctx, input, robot, output, hz) {
     route(raised,.38,0,540,'highpass');
     return;
   } else if (voiceIndex === 4) {
-    route(input,.43,0,4500);
-    route(robot,.65,.029,2200);
+    for (const [pitch,throat,,ms,pan,level] of speakers) {
+      const src = pitch===74 ? input : shiftVoice(ctx,input,74/pitch);
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'peaking';
+      filter.frequency.value = 1150*throat/120;
+      filter.gain.value = 2.5;
+      const stereo = ctx.createStereoPanner();
+      stereo.pan.value = pan;
+      route(src.connect(filter).connect(stereo),level,ms/1000,5600);
+    }
+    return;
   }
-  if (voiceIndex === 4 || voiceIndex === 5) {
+  if (voiceIndex === 5) {
     const pulse = ctx.createOscillator();
     pulse.type = 'triangle';
     pulse.frequency.value = hz;
@@ -101,12 +115,8 @@ function colorVoice(ctx, input, robot, output, hz) {
     pulse.connect(metallic.gain);
     pulse.start();
     input.connect(metallic);
-    if (voiceIndex === 4) {
-      route(metallic,.68,.078,3100);
-    } else {
-      route(metallic,2.6,0,1250,'bandpass');
-      route(robot,.62,.012,2800);
-    }
+    route(metallic,2.6,0,1250,'bandpass');
+    route(robot,.62,.012,2800);
   } else if (voiceIndex === 7) {
     const crush = ctx.createWaveShaper();
     crush.curve = Float32Array.from({length:4097},(_,i)=>Math.round((i/2048-1)*24)/24);
@@ -151,6 +161,7 @@ function chooseVoice(index, values=bank[index].slice(3)) {
     vocoderBuilt = false;
   }
   voiceIndex = index;
+  el('carrierSlider').parentElement.hidden = index===4;
   if (activeProp >= 0 && el('demoPick').value === 'auto') loadProp();
   [...el('voices').children].forEach((button,i)=>button.setAttribute('aria-pressed',i===index));
   el('credit').textContent = 'Inspired by ' + bank[index][1];
@@ -224,4 +235,114 @@ function setupStudio() {
   const right = document.querySelectorAll('main section')[1];
   developer.append(...right.children);
   right.append(el('bank'),el('tuning'),developer);
+}
+
+// Pitch period, throat, mouth, onset (ms), pan, level.
+const speakers = [
+  [74,120,125, 0,   0,.36],
+  [98,102,109,13,-.36,.21],
+  [57,146,142,19, .33,.18],
+  [85,114,112,27, .24,.22],
+  [64,132,138, 8,-.21,.19],
+  [108,104,98,34, .08,.17],
+  [52,151,146,38,-.12,.14]
+];
+
+function makeEnsemble(speed,fs) {
+  const parts = speakers.map(([pitch,throat,mouth,ms,pan,level])=>({
+    sam:new window.SamJs({pitch,throat,mouth,speed,singmode:true}),
+    offset:Math.round(fs*ms/1000),
+    left:level*Math.sqrt(1-pan),right:level*Math.sqrt(1+pan)
+  }));
+  return (text,base)=>{
+    const channels = [new Float32Array(base.length),new Float32Array(base.length)];
+    for (const part of parts) {
+      let pcm;
+      try { pcm = part.sam.buf32(text); } catch { pcm = null; }
+      if (!pcm?.length) pcm = base;
+      // Keep each line aligned to the original cues, taper the delayed tails.
+      for (let i=part.offset;i<base.length;i++) {
+        const j = Math.floor((i-part.offset)*pcm.length/base.length);
+        const sample = (pcm[j]||0)*Math.min(1,(base.length-i)/120);
+        channels[0][i] += sample*part.left;
+        channels[1][i] += sample*part.right;
+      }
+    }
+    return channels;
+  };
+}
+
+// Channel 0 is the original SAM signal. Channels 1 and 2 hold the cast.
+function connectSpeech(source,bus) {
+  if (!bus.cast || source.buffer.numberOfChannels!==3 || !castBuffers.has(source.buffer)) {
+    source.connect(bus);
+    return;
+  }
+  const ctx = source.context;
+  const split = ctx.createChannelSplitter(3);
+  const stereo = ctx.createChannelMerger(2);
+  source.connect(split);
+  split.connect(bus.cast.analysis,0);
+  split.connect(bus.cast.dry,0);
+  split.connect(bus.cast.detail,0);
+  split.connect(stereo,1,0);
+  split.connect(stereo,2,1);
+  stereo.connect(bus.cast.wet);
+}
+const castBuffers = new WeakSet();
+
+function normalizeAudio(buffer) {
+  const channels = Array.from({length:buffer.numberOfChannels},(_,i)=>buffer.getChannelData(i));
+  let peak = 0;
+  for (const ch of channels) for (let i=0;i<ch.length;i++) {
+    if (!Number.isFinite(ch[i])) ch[i]=0;
+    peak=Math.max(peak,Math.abs(ch[i]));
+  }
+  const scale=peak > 1e-6 ? .89/peak : 0;
+  for (const ch of channels) for (let i=0;i<ch.length;i++) ch[i]*=scale;
+  return channels;
+}
+
+// Damped pointer calibrated to relative output, independent of system volume.
+function createMeter() {
+  const canvas = el('meter');
+  const ctx = canvas.getContext('2d');
+  ctx.scale(2,2);
+  const face = document.createElement('canvas');
+  face.width=252; face.height=104;
+  const dial=face.getContext('2d');
+  dial.scale(2,2);
+  dial.translate(63,64);
+  dial.font='bold 8px monospace';
+  dial.textAlign='center';
+  dial.fillText('OUTPUT',0,-23);
+  for(let i=0;i<=20;i++){
+    const a=(i-10)*.089;
+    dial.strokeStyle=i>=16?'#ac2e14':'#27241b';
+    dial.lineWidth=i%4===0?1.6:.8;
+    dial.beginPath();
+    dial.moveTo(58*Math.sin(a),-58*Math.cos(a));
+    const r=i%4===0?48:53;
+    dial.lineTo(r*Math.sin(a),-r*Math.cos(a));
+    dial.stroke();
+    if(i%4===0)dial.fillText(i/2,42*Math.sin(a),-42*Math.cos(a)+3);
+  }
+  let level=0;
+  return samples=>{
+    let sum=0;
+    if (samples) for (const v of samples) sum+=v*v;
+    const target=samples?Math.min(1,Math.sqrt(sum/samples.length)*4):0;
+    if(!target && level===0 && canvas.dataset.ready)return;
+    level+=(target-level)*(target > level ? .42 : .09);
+    if(level<.001)level=0;
+    canvas.dataset.ready='1';
+    ctx.clearRect(0,0,126,52);
+    ctx.drawImage(face,0,0,126,52);
+    ctx.save();
+    ctx.translate(63,64);
+    ctx.rotate((level-.5)*1.78);
+    ctx.fillStyle='#92210b';
+    ctx.fillRect(-.85,-57,1.7,58);
+    ctx.restore();
+  };
 }

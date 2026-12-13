@@ -75,3 +75,48 @@ main button:focus-visible {outline:3px solid #ffbf44;outline-offset:4px}
 }
 main button.text-slate-400,main button.text-slate-500 {color:#282a23!important}
 main button.bg-slate-800,main button.bg-red-600,main button.bg-amber-600 {color:#fff8d9!important}
+
+/* The same enamel stock sits beneath the paint and the pale fascia. */
+main section>div,details {
+ background:linear-gradient(115deg,#34504fe0,#172d2ec2),url(enamel.webp) center/510px!important;
+ border:2px solid #172422!important;
+ box-shadow:inset 1px 2px 1px #bfd1bd88,inset -2px -3px 3px #091817,0 5px 0 #111d1a,0 10px 18px #000b!important
+}
+header {background:linear-gradient(#f3e6c9ec,#caba98f5),url(enamel.webp) center/430px!important;box-shadow:inset 0 2px 1px #fffa,0 5px 10px #000a}
+.vent {border-radius:4px;background:repeating-linear-gradient(90deg,#14140f 0 4px,#695f4f 5px,#fff6df 6px,#cab898 7px,transparent 10px);height:39px}
+main h2,summary {background:linear-gradient(#40403a,#131513 30%,#262925 93%,#0c100d);text-shadow:0 2px #000;box-shadow:0 2px 3px #0009,inset 0 1px #7776}
+main button,#bank button,#saved {
+ border-radius:5px!important;border-color:#776d57!important;
+ background:linear-gradient(#fff4dbee,#dbcaa8fa 13%,#eee2c6f7 87%,#cdb997),url(enamel.webp) center/290px!important;
+ box-shadow:inset 1px 1px 1px #fff,inset -1px -1px 2px #89775f77,0 2px #ae9b7c,0 4px #7d6b56,0 5px 1px 1px #171710,1px 7px 5px #000a!important;
+ transition:transform .07s,box-shadow .07s,filter .12s!important;
+ text-shadow:0 1px #fff6
+}
+#voices button, #pads button {padding:11px 9px}
+#voices button[aria-pressed=true],main button.bg-red-600,main button.bg-amber-600,main button.bg-slate-800,#playBtn {
+ background:linear-gradient(#ef7845,#b23b1b 16%,#992912 85%,#7a1c0e)!important;
+ text-shadow:0 1px #551500!important;
+ box-shadow:inset 1px 1px 2px #ffcb8b99,0 2px #68240d,0 3px 1px 1px #160e06,1px 5px 5px #0008!important
+}
+main button:active,#bank button:active,#voices button:active,#playBtn:active {
+ transform:translateY(4px)!important;
+ box-shadow:inset 0 2px 4px #241c1399,0 0 1px 2px #171913!important
+}
+#voices button:before {width:11px;height:11px;background:radial-gradient(circle at 34% 28%,#ba9784,#542818 33%,#180c08 76%);box-shadow:0 1px #fff9,0 -1px 1px #181106}
+#voices button[aria-pressed=true]:before {background:radial-gradient(circle at 40% 35%,white,#fffbb7 40%,#ff9500);box-shadow:0 0 7px 2px #ffac26}
+#readout,#ttsTextInput,div:has(>#spectrumCanvas) {
+ background:linear-gradient(167deg,#d6ffea20,transparent 38%),repeating-linear-gradient(#0003 0 1px,transparent 1px 4px),radial-gradient(#173e29,#081810)!important;
+ border:4px solid #161d18!important;box-shadow:inset 2px 4px 14px #000,0 1px 1px #b0ba9e,0 -2px 1px #08100b
+}
+#tuning .rounded-lg,#scanSlidersRow>div {background:#152224aa;border-color:#111d1c;box-shadow:inset 1px 2px 4px #0006,0 1px #a6b7a044}
+main input[type=range] {
+ height:30px;margin:7px 0;cursor:ew-resize;border-radius:0;
+ background:linear-gradient(#0000 33%,#131914 34%,#060805 59%,#8e9381 63%,transparent 67%),repeating-linear-gradient(90deg,#dbd4b6 0 1px,transparent 1px 5%) top/100% 6px no-repeat;
+ --grip:linear-gradient(90deg,transparent 43%,#e55a27 43% 56%,transparent 56%),repeating-linear-gradient(0deg,#141414 0 2px,#595851 2px 3px,#262727 3px 5px)
+}
+main input[type=range]:focus-visible{outline:2px solid #ffe0a6}
+main input[type=range]::-webkit-slider-thumb {width:24px;height:27px;border:2px outset #53534e;border-radius:3px;background:var(--grip);box-shadow:1px 3px 4px #000b}
+main input[type=range]::-moz-range-thumb {width:24px;height:27px;border:2px outset #53534e;border-radius:3px;background:var(--grip);box-shadow:1px 3px 4px #000b}
+#meter {width:136px;height:62px;border:5px solid #292723;border-radius:7px;background:radial-gradient(ellipse at bottom,#fff2b7,#ebce8a 68%,#aa8449);box-shadow:inset 1px 3px 7px #47230099,0 2px #fff8,0 -1px 2px #111}
+@media(max-width:950px){#meter{display:none}}
+@media(max-width:640px){#voices button{padding:9px 4px}}

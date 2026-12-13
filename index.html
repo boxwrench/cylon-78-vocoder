@@ -261,6 +261,7 @@
           </div>
         </div>
 
+        <canvas id="meter" width="252" height="104" aria-label="Output level"></canvas>
         <div class="vent" aria-hidden="true"></div>
         <div class="flex shrink-0 items-center gap-3">
           <div class="w-36 sm:w-44">
@@ -1345,7 +1346,7 @@ if __name__ == "__main__":
       osc1.frequency.value = carrierHz;
 
       const osc2 = ctx.createOscillator();
-      osc2.type = [4,6].includes(voiceIndex) ? "square" : "sawtooth";
+      osc2.type = voiceIndex === 6 ? "square" : "sawtooth";
       osc2.frequency.value = carrierHz * carrierRatio();
 
       const carrierMix = ctx.createGain();
@@ -1364,10 +1365,7 @@ if __name__ == "__main__":
         osc2Gain.gain.value = .03;
       }
       osc1.connect(osc1Gain).connect(carrierMix);
-      // The Collective gives its second carrier a separate pitch, formant bank and onset.
-      const choir = voiceIndex === 4;
-      if (choir) osc1Gain.gain.value = 1;
-      else osc2.connect(osc2Gain).connect(carrierMix);
+      osc2.connect(osc2Gain).connect(carrierMix);
       osc1.start(0);
       osc2.start(0);
 
@@ -1380,16 +1378,8 @@ if __name__ == "__main__":
       const vocoderSum = ctx.createGain();
       vocoderSum.gain.value = 1.0;
       const analysers = [];
-      const highVoice = choir ? ctx.createGain() : null;
-      if (choir) {
-        highVoice.gain.value = .39;
-        const stagger = ctx.createDelay(.1);
-        stagger.delayTime.value = .022;
-        highVoice.connect(stagger).connect(vocoderSum);
-        osc2.connect(osc2Gain);
-        osc2Gain.gain.value = 1;
-      }
-
+      const analysisInput = ctx.createGain();
+      modBus.connect(analysisInput);
       for (let i = 0; i < numBands; i++) {
         const lo = fMin * Math.pow(ratio, i);
         const hi = lo * ratio;
@@ -1421,7 +1411,7 @@ if __name__ == "__main__":
         const bandVCA = ctx.createGain();
         bandVCA.gain.value = 0.0;
 
-        modBus.connect(modFilter);
+        analysisInput.connect(modFilter);
         modFilter.connect(rectifier);
         rectifier.connect(envLowpass);
         envLowpass.connect(envScale);
@@ -1437,16 +1427,6 @@ if __name__ == "__main__":
         carrierMix.connect(carFilter);
         carFilter.connect(bandVCA);
         bandVCA.connect(vocoderSum);
-        if (choir) {
-          const bright = ctx.createBiquadFilter();
-          bright.type = "bandpass";
-          bright.frequency.value = center * 1.17;
-          bright.Q.value = q;
-          const highBand = ctx.createGain();
-          highBand.gain.value = 0;
-          envScale.connect(highBand.gain);
-          osc2Gain.connect(bright).connect(highBand).connect(highVoice);
-        }
       }
 
       const consonantHP = ctx.createBiquadFilter();
@@ -1472,7 +1452,7 @@ if __name__ == "__main__":
       const satCurve = new Float32Array(2048);
       for (let i = 0; i < 2048; i++) {
         const x = (i * 2) / 2047 - 1;
-        satCurve[i] = Math.tanh(x * 1.5);
+        satCurve[i] = voiceIndex === 4 ? Math.tanh(x * 1.06) : Math.tanh(x * 1.5);
       }
       saturator.curve = satCurve;
 
@@ -1480,6 +1460,7 @@ if __name__ == "__main__":
       outGain.gain.value = 0.88;
 
       colorVoice(ctx, modBus, vocoderSum, vocWet, carrierHz);
+      if (voiceIndex === 4) modBus.cast = {wet:vocWet, dry:dryGain, detail:consonantHP, analysis:analysisInput};
       modBus.connect(consonantHP).connect(conWet);
       modBus.connect(dryGain);
 
@@ -1525,7 +1506,7 @@ if __name__ == "__main__":
       scope.fftSize = 1024;
       masterOutGain.connect(scope);
       previewAnalyser = audioCtx.createAnalyser();
-      previewAnalyser.fftSize = 64;
+      previewAnalyser.fftSize = 1024;
 
       vocoderBuilt = true;
       updateMixNodes();
@@ -1550,6 +1531,8 @@ if __name__ == "__main__":
           mouth: 125
         });
 
+        const cast = voiceIndex===4 ? makeEnsemble(samSpeed,samFs) : null;
+        const performances = [];
         const pauseSamples = Math.floor(samFs * (pauseMs / 1000.0));
         const lineGapSamples = Math.floor(samFs * ((pauseMs * 1.4) / 1000.0));
         const leadSamples = Math.floor(samFs * 0.06);
@@ -1577,6 +1560,7 @@ if __name__ == "__main__":
                 cleanPcm[k] = Number.isFinite(pcm[k]) ? Math.max(-1, Math.min(1, pcm[k])) : 0;
               }
               const segStartSec = padSec + totalLen / samFs;
+              if (cast) performances.push([totalLen,cast(cleanSeg,cleanPcm)]);
               parts.push(cleanPcm);
               totalLen += cleanPcm.length;
               const segEndSec = padSec + totalLen / samFs;
@@ -1610,7 +1594,14 @@ if __name__ == "__main__":
             offset += chunk.length;
           }
           const ctxRef = targetCtx || audioCtx;
-          const buf = ctxRef.createBuffer(1, merged.length, samFs);
+          const buf = ctxRef.createBuffer(cast ? 3 : 1, merged.length, samFs);
+          if (cast) {
+            castBuffers.add(buf);
+            for (const [start,[left,right]] of performances) {
+              buf.getChannelData(1).set(left,start);
+              buf.getChannelData(2).set(right,start);
+            }
+          }
           buf.getChannelData(0).set(merged);
           return { buffer: buf, cues };
         }
@@ -1739,7 +1730,7 @@ if __name__ == "__main__":
       );
 
       const renderSamples = Math.ceil(drySpeech.duration * targetFs) + Math.floor(targetFs * (voiceIndex === 9 ? .4 : .12));
-      const vocCtx = new OfflineCtx(1, renderSamples, targetFs);
+      const vocCtx = new OfflineCtx(voiceIndex===4 && monitorMode==="vocoded" ? 2 : 1, renderSamples, targetFs);
       const graph = buildVocoderGraph(vocCtx, {
         carrierHz: presetState.carrier_hz,
         clarity: presetState.clarity,
@@ -1748,20 +1739,11 @@ if __name__ == "__main__":
       });
       const srcNode = vocCtx.createBufferSource();
       srcNode.buffer = drySpeech;
-      srcNode.connect(graph.modulatorBus);
+      connectSpeech(srcNode,graph.modulatorBus);
       srcNode.start(0);
 
       const rendered = await vocCtx.startRendering();
-      const ch = rendered.getChannelData(0);
-      let peak = 1e-9;
-      for (let i = 0; i < ch.length; i++) {
-        const v = Number.isFinite(ch[i]) ? Math.abs(ch[i]) : 0;
-        if (v > peak) peak = v;
-      }
-      const scale = peak > 1e-6 ? 0.89 / peak : 0;
-      for (let i = 0; i < ch.length; i++) {
-        ch[i] = Number.isFinite(ch[i]) ? ch[i] * scale : 0;
-      }
+      normalizeAudio(rendered);
 
       const totalDur = Math.max(0.8, rendered.duration + padSec * 2);
       const totalFrames = Math.ceil(totalDur * targetFs);
@@ -1845,9 +1827,11 @@ if __name__ == "__main__":
       downloadFile("cylon_subtitles.srt", srt, "application/x-subrip");
     }
 
-    function encodeWav16Bit(samples, sampleRate) {
+    function encodeWav16Bit(channels, sampleRate) {
+      const count = channels.length;
+      const samples = channels[0];
       const numSamples = samples.length;
-      const dataBytes = numSamples * 2;
+      const dataBytes = numSamples * 2 * count;
       const buffer = new ArrayBuffer(44 + dataBytes);
       const view = new DataView(buffer);
 
@@ -1863,18 +1847,19 @@ if __name__ == "__main__":
       writeStr(12, "fmt ");
       view.setUint32(16, 16, true);
       view.setUint16(20, 1, true);
-      view.setUint16(22, 1, true);
+      view.setUint16(22, count, true);
       view.setUint32(24, sampleRate, true);
-      view.setUint32(28, sampleRate * 2, true);
-      view.setUint16(32, 2, true);
+      view.setUint32(28, sampleRate * 2 * count, true);
+      view.setUint16(32, 2 * count, true);
       view.setUint16(34, 16, true);
       writeStr(36, "data");
       view.setUint32(40, dataBytes, true);
 
       let offset = 44;
-      for (let i = 0; i < numSamples; i++, offset += 2) {
-        const s = Math.max(-1, Math.min(1, samples[i]));
+      for (let i = 0; i < numSamples; i++) for (const channel of channels) {
+        const s = Math.max(-1, Math.min(1, channel[i]));
         view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
       }
 
       return new Blob([buffer], { type: "audio/wav" });
@@ -1904,7 +1889,7 @@ if __name__ == "__main__":
       }
 
       const totalSamples = Math.ceil(sourceBuffer.duration * targetFs) + Math.floor(targetFs * (voiceIndex === 9 ? .4 : .12));
-      const offlineCtx = new OfflineCtx(1, totalSamples, targetFs);
+      const offlineCtx = new OfflineCtx(voiceIndex===4 && monitorMode==="vocoded" ? 2 : 1, totalSamples, targetFs);
       const graph = buildVocoderGraph(offlineCtx, {
         carrierHz: presetState.carrier_hz,
         clarity: presetState.clarity,
@@ -1914,25 +1899,13 @@ if __name__ == "__main__":
 
       const srcNode = offlineCtx.createBufferSource();
       srcNode.buffer = sourceBuffer;
-      srcNode.connect(graph.modulatorBus);
+      connectSpeech(srcNode,graph.modulatorBus);
       srcNode.start(0);
 
       showToast("Rendering Cylon WAV...");
       const rendered = await offlineCtx.startRendering();
-      const raw = rendered.getChannelData(0);
-
-      let peak = 1e-9;
-      for (let i = 0; i < raw.length; i++) {
-        const v = Number.isFinite(raw[i]) ? Math.abs(raw[i]) : 0;
-        if (v > peak) peak = v;
-      }
-      const norm = new Float32Array(raw.length);
-      const scale = peak > 1e-6 ? 0.89 / peak : 0;
-      for (let i = 0; i < raw.length; i++) {
-        norm[i] = Number.isFinite(raw[i]) ? raw[i] * scale : 0;
-      }
-
-      const wavBlob = encodeWav16Bit(norm, targetFs);
+      const channels = normalizeAudio(rendered);
+      const wavBlob = encodeWav16Bit(channels, targetFs);
       triggerBlobDownload(wavBlob, "cylon_narration.wav");
       showToast("Exported cylon_narration.wav");
     }
@@ -2022,7 +1995,7 @@ if __name__ == "__main__":
       const node = audioCtx.createBufferSource();
       node.buffer = sourceBuf;
       node.loop = loop;
-      node.connect(modulatorBus);
+      connectSpeech(node,modulatorBus);
       activeBufferNode = node;
 
       node.onended = () => {
@@ -3251,6 +3224,7 @@ if __name__ == "__main__":
       const fftBinData = new Uint8Array(32);
 
       const trace = new Float32Array(1024);
+      const updateMeter = createMeter();
       const tick = (nowMs) => {
         const t = nowMs / 1000.0;
 
@@ -3290,12 +3264,13 @@ if __name__ == "__main__":
         }
 
         if (scope && specCtx && isPlaying) {
-          scope.getFloatTimeDomainData(trace);
+          (previewSyncStartTime !== null ? previewAnalyser : scope).getFloatTimeDomainData(trace);
           specCtx.beginPath();
           specCtx.strokeStyle = '#ffca76';
           trace.forEach((v,i)=>specCtx.lineTo(i*specCanvas.width/1024,48-v*46));
           specCtx.stroke();
         }
+        updateMeter(isPlaying && scope ? trace : null);
         if (vidCtx && vidCanvas) {
           const showGuide = document.getElementById("showVisorGuideToggle")?.checked ?? true;
           let liveRms = 0;
