@@ -251,20 +251,17 @@
     <div class="mx-auto max-w-7xl px-4 py-3.5 sm:px-6">
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/40 bg-red-950/40 text-red-400 shadow-inner">
-            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
-            </svg>
-          </div>
+          <div class="orbit" aria-hidden="true">⚛</div>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="truncate text-base font-bold tracking-tight text-slate-100 sm:text-lg">CYLON-78 // SYNTHETIC VOICE LAB</h1>
+              <h1 class="truncate text-base font-bold tracking-tight text-slate-100 sm:text-lg">CYLON–78</h1>
               <span class="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-400">V2</span>
             </div>
-            <p class="truncate text-xs text-slate-400">Voice synthesis · Live effects · WAV & MP4</p>
+            <p class="truncate text-xs text-slate-400">Electronic voice laboratory</p>
           </div>
         </div>
 
+        <div class="vent" aria-hidden="true"></div>
         <div class="flex shrink-0 items-center gap-3">
           <div class="w-36 sm:w-44">
             <div class="visor-track">
@@ -289,12 +286,12 @@
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Input & playback</h2>
-              <p class="text-xs text-slate-400">Choose a voice, then play a sample or enter your own text.</p>
+              <p class="text-xs text-slate-400">Choose Dry Modulator to hear the raw SAM speech, file or microphone.</p>
             </div>
             <!-- Audition Mode Toggle -->
             <div class="inline-flex rounded-lg border border-slate-700/80 bg-slate-900 p-0.5 text-xs">
               <button id="modeVocodedBtn" onclick="setMonitorMode('vocoded')" class="rounded-md bg-red-600 px-2.5 py-1 font-medium text-white shadow transition">Processed</button>
-              <button id="modeDryBtn" onclick="setMonitorMode('dry')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">Original</button>
+              <button id="modeDryBtn" onclick="setMonitorMode('dry')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">Dry Modulator</button>
             </div>
           </div>
 
@@ -436,7 +433,7 @@
         </div>
 
 <div id="bank">
-<h2>VOICE BANK &nbsp; / &nbsp; 08</h2>
+<h2>VOICE BANK &nbsp; / &nbsp; 10</h2>
 <div id="voices"></div>
 <div id="readout" aria-live="polite"><div id="sound">Classic sawtooth vocoder</div><div id="credit">Inspired by Cylons · Battlestar Galactica (1978)</div></div>
 <div id="memory"><select id="saved" aria-label="Saved presets"></select><button id="storeVoice">Save</button><button id="deleteVoice">Delete</button></div>
@@ -1153,8 +1150,8 @@ if __name__ == "__main__":
         document.getElementById("carrierVal").textContent = `${val.toFixed(1)} Hz`;
         if (carrierOsc1 && audioCtx) {
           carrierOsc1.frequency.setTargetAtTime(val, audioCtx.currentTime, 0.02);
-          ringOsc?.frequency.setTargetAtTime(val / 2, audioCtx.currentTime, 0.02);
-          carrierOsc2.frequency.setTargetAtTime(val * (voiceIndex === 6 ? 1.5 : 1.0035), audioCtx.currentTime, 0.02);
+          ringOsc?.frequency.setTargetAtTime([3,8].includes(voiceIndex) ? val / 2 : val, audioCtx.currentTime, 0.02);
+          carrierOsc2.frequency.setTargetAtTime(val * carrierRatio(), audioCtx.currentTime, 0.02);
         }
       } else if (key === "clarity") {
         document.getElementById("clarityVal").textContent = val.toFixed(2);
@@ -1341,8 +1338,8 @@ if __name__ == "__main__":
       osc1.frequency.value = carrierHz;
 
       const osc2 = ctx.createOscillator();
-      osc2.type = voiceIndex === 6 ? "square" : "sawtooth";
-      osc2.frequency.value = carrierHz * (voiceIndex === 6 ? 1.5 : 1.0035);
+      osc2.type = [4,6].includes(voiceIndex) ? "square" : "sawtooth";
+      osc2.frequency.value = carrierHz * carrierRatio();
 
       const carrierMix = ctx.createGain();
       const osc1Gain = ctx.createGain();
@@ -1350,8 +1347,20 @@ if __name__ == "__main__":
       osc1Gain.gain.value = 0.7;
       osc2Gain.gain.value = 0.3;
 
+      if (voiceIndex === 9) {
+        const breath = ctx.createBufferSource();
+        breath.buffer = noiseBuffer(ctx,2);
+        breath.loop = true;
+        breath.start();
+        breath.connect(carrierMix);
+        osc1Gain.gain.value = .08;
+        osc2Gain.gain.value = .03;
+      }
       osc1.connect(osc1Gain).connect(carrierMix);
-      osc2.connect(osc2Gain).connect(carrierMix);
+      // The Collective gives its second carrier a separate pitch, formant bank and onset.
+      const choir = voiceIndex === 4;
+      if (choir) osc1Gain.gain.value = 1;
+      else osc2.connect(osc2Gain).connect(carrierMix);
       osc1.start(0);
       osc2.start(0);
 
@@ -1364,6 +1373,15 @@ if __name__ == "__main__":
       const vocoderSum = ctx.createGain();
       vocoderSum.gain.value = 1.0;
       const analysers = [];
+      const highVoice = choir ? ctx.createGain() : null;
+      if (choir) {
+        highVoice.gain.value = .39;
+        const stagger = ctx.createDelay(.1);
+        stagger.delayTime.value = .022;
+        highVoice.connect(stagger).connect(vocoderSum);
+        osc2.connect(osc2Gain);
+        osc2Gain.gain.value = 1;
+      }
 
       for (let i = 0; i < numBands; i++) {
         const lo = fMin * Math.pow(ratio, i);
@@ -1412,6 +1430,16 @@ if __name__ == "__main__":
         carrierMix.connect(carFilter);
         carFilter.connect(bandVCA);
         bandVCA.connect(vocoderSum);
+        if (choir) {
+          const bright = ctx.createBiquadFilter();
+          bright.type = "bandpass";
+          bright.frequency.value = center * 1.17;
+          bright.Q.value = q;
+          const highBand = ctx.createGain();
+          highBand.gain.value = 0;
+          envScale.connect(highBand.gain);
+          osc2Gain.connect(bright).connect(highBand).connect(highVoice);
+        }
       }
 
       const consonantHP = ctx.createBiquadFilter();
@@ -1703,7 +1731,7 @@ if __name__ == "__main__":
         padSec
       );
 
-      const renderSamples = Math.ceil(drySpeech.duration * targetFs) + Math.floor(targetFs * 0.12);
+      const renderSamples = Math.ceil(drySpeech.duration * targetFs) + Math.floor(targetFs * (voiceIndex === 9 ? .4 : .12));
       const vocCtx = new OfflineCtx(1, renderSamples, targetFs);
       const graph = buildVocoderGraph(vocCtx, {
         carrierHz: presetState.carrier_hz,
@@ -1868,7 +1896,7 @@ if __name__ == "__main__":
         sourceBuffer = renderTextToSpeechBuffer(lineText, presetState.speed, presetState.pause_ms, tempCtx);
       }
 
-      const totalSamples = Math.ceil(sourceBuffer.duration * targetFs) + Math.floor(targetFs * 0.12);
+      const totalSamples = Math.ceil(sourceBuffer.duration * targetFs) + Math.floor(targetFs * (voiceIndex === 9 ? .4 : .12));
       const offlineCtx = new OfflineCtx(1, totalSamples, targetFs);
       const graph = buildVocoderGraph(offlineCtx, {
         carrierHz: presetState.carrier_hz,

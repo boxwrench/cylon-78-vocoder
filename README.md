@@ -5,7 +5,7 @@
 Turn typed speech, an audio file, or microphone input into a robotic voice in your browser.
 
 1. Start with a sample phrase and press play.
-2. Switch between dry and vocoded audio to hear the effect. Try a preset or adjust the controls.
+2. Switch between **Dry Modulator** and **Processed** audio to hear the effect. Try a preset or adjust the controls.
 3. Export a WAV, or use the video section to pair the audio with an image and export an MP4.
 
 Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet.
@@ -21,10 +21,12 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | Preset | Inspiration | Processing |
 | --- | --- | --- |
 | Centurion, Imperious Leader, Heavy Buzz | The Cylons of *Battlestar Galactica* (1978) | Original three sawtooth vocoder settings |
-| Exterminator | The Daleks in *Doctor Who* | Ring modulation and saturation |
-| The Collective | The Borg in *Star Trek* | Delayed layers of speech and vocoder output |
-| Dark Lord | Darth Vader in *Star Wars* | Low carrier and resonant filtering |
+| Exterminator | The Daleks in *Doctor Who* | Pitch raised by 25%, nasal resonance and ring modulation |
+| The Collective | The Borg in *Star Trek* | Four staggered parts using dry speech, two independently filtered vocoder pitches and ring modulation |
+| Cyber Legion | Cybermen in *Doctor Who* | Triangle ring modulation, radio resonance and vocoder |
 | Signal Commander | Soundwave in *Transformers* | A second oscillator tuned a fifth above the first |
 | War Computer | WOPR in *WarGames* (1983) | Quantized speech and band-pass filtering |
+| Deep Machine | Classic sci-fi supercomputers | Speech-driven subharmonic bass and industrial resonance |
+| Phantom Signal | Paranormal radio | Noise-based whisper, reversed reverb and echo with 240 ms of monitoring delay |
 
 Select a voice and play a soundboard pad to audition it. Pads replace the text in the editor. Pad edits last for the session. **Save** stores the selected effect and four tuning settings in this browser. The downloadable Python script supports the original vocoder only.
