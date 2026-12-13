@@ -1,0 +1,3482 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cylon-78 // Deterministic Vocoder & TTS Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    (function () {
+      const loadScriptSequential = async (urls) => {
+        for (const url of urls) {
+          try {
+            await new Promise((resolve, reject) => {
+              const s = document.createElement("script");
+              s.src = url;
+              s.async = false;
+              s.onload = () => resolve();
+              s.onerror = () => {
+                s.remove();
+                reject(new Error(`Failed to load ${url}`));
+              };
+              document.head.appendChild(s);
+            });
+            return true;
+          } catch (err) {
+            console.warn("CDN mirror failed:", url, err);
+          }
+        }
+        return false;
+      };
+
+      const updateSamBadge = (text, cls) => {
+        const apply = () => {
+          const el = document.getElementById("ttsEngineStatus");
+          if (!el) return;
+          el.textContent = text;
+          el.className = `mono text-[10px] ${cls}`;
+        };
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", apply, { once: true });
+        } else {
+          apply();
+        }
+      };
+
+      async function loadSamEngine() {
+        try {
+          await loadScriptSequential([
+            "https://cdn.jsdelivr.net/npm/sam-js@0.3.1/dist/samjs.min.js",
+            "https://cdn.jsdelivr.net/npm/sam-js@0.2.1/dist/samjs.min.js",
+            "https://unpkg.com/sam-js@0.3.1/dist/samjs.min.js"
+          ]);
+
+          if (typeof window.SamJs !== "function") {
+            try {
+              const mod = await import("https://cdn.jsdelivr.net/npm/sam-js@0.3.1/+esm");
+              const Ctor = mod?.default || mod?.SamJs;
+              if (typeof Ctor === "function") window.SamJs = Ctor;
+            } catch (err) {
+              console.warn("sam-js ESM fallback failed:", err);
+            }
+          }
+
+          if (typeof window.SamJs === "function") {
+            updateSamBadge("TTS ENGINE: SAM-JS READY", "text-emerald-400");
+            return true;
+          }
+        } catch (err) {
+          console.warn("SamJs loader error:", err);
+        }
+        updateSamBadge("TTS ENGINE: SYNTH FALLBACK", "text-amber-400");
+        return false;
+      }
+
+      window._samEngineReady = loadSamEngine();
+
+      window._mediaBunnyReady = (async () => {
+        await loadScriptSequential([
+          "https://cdn.jsdelivr.net/npm/mediabunny@1/dist/bundles/mediabunny.min.cjs",
+          "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.cjs",
+          "https://cdn.jsdelivr.net/npm/mediabunny@1.65.0/dist/bundles/mediabunny.min.cjs",
+          "https://unpkg.com/mediabunny@1/dist/bundles/mediabunny.min.cjs"
+        ]);
+
+        if (!window.Mediabunny) {
+          for (const esmUrl of [
+            "https://cdn.jsdelivr.net/npm/mediabunny@1/dist/bundles/mediabunny.min.mjs",
+            "https://cdn.jsdelivr.net/npm/mediabunny@1.66.5/dist/bundles/mediabunny.min.mjs",
+            "https://unpkg.com/mediabunny@1/dist/bundles/mediabunny.min.mjs"
+          ]) {
+            try {
+              const mod = await import(esmUrl);
+              if (mod && mod.Output) {
+                window.Mediabunny = { ...mod };
+                break;
+              }
+            } catch (err) {
+              console.warn("Mediabunny ESM fallback failed:", esmUrl, err);
+            }
+          }
+        }
+
+        if (!window.Mediabunny) return false;
+
+        await loadScriptSequential([
+          "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1/dist/bundles/mediabunny-aac-encoder.min.js",
+          "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.66.5/dist/bundles/mediabunny-aac-encoder.min.js",
+          "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1.65.0/dist/bundles/mediabunny-aac-encoder.min.js",
+          "https://unpkg.com/@mediabunny/aac-encoder@1/dist/bundles/mediabunny-aac-encoder.min.js"
+        ]);
+
+        if (!window.MediabunnyAacEncoder && !window.MediaBunnyAacEncoder) {
+          for (const esmAacUrl of [
+            "https://cdn.jsdelivr.net/npm/@mediabunny/aac-encoder@1/dist/bundles/mediabunny-aac-encoder.min.mjs",
+            "https://unpkg.com/@mediabunny/aac-encoder@1/dist/bundles/mediabunny-aac-encoder.min.mjs"
+          ]) {
+            try {
+              const mod = await import(esmAacUrl);
+              if (mod && mod.registerAacEncoder) {
+                window.MediabunnyAacEncoder = { ...mod };
+                break;
+              }
+            } catch (err) {
+              console.warn("AAC encoder ESM fallback failed:", esmAacUrl, err);
+            }
+          }
+        }
+
+        return true;
+      })();
+    })();
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+    :root {
+      --bg-base: #0a0c10;
+      --bg-panel: #11151c;
+      --bg-elevated: #171c26;
+      --border-subtle: #252c3a;
+      --accent-red: #ef4444;
+      --accent-amber: #f59e0b;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: var(--bg-base);
+      color: #e2e8f0;
+      margin: 0;
+      overflow-x: hidden;
+    }
+
+    .mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    /* Classic 1978 Centurion Visor Eye Sweep */
+    .visor-track {
+      position: relative;
+      height: 10px;
+      background: #07080b;
+      border: 1px solid #2a1518;
+      border-radius: 999px;
+      overflow: hidden;
+      box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.9);
+    }
+
+    .visor-eye {
+      position: absolute;
+      top: 1px;
+      bottom: 1px;
+      width: 18%;
+      border-radius: 999px;
+      background: radial-gradient(circle, #ff4d4d 0%, #dc2626 55%, rgba(220, 38, 38, 0) 100%);
+      box-shadow: 0 0 14px 3px rgba(239, 68, 68, 0.85);
+      left: 41%;
+      opacity: 0.45;
+      transition: opacity 0.2s ease;
+    }
+
+    .visor-eye.scanning {
+      opacity: 1;
+      animation: cylonSweep 1.6s ease-in-out infinite alternate;
+    }
+
+    @keyframes cylonSweep {
+      0% { left: 2%; }
+      100% { left: 80%; }
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #1e2532;
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ef4444;
+      border: 2px solid #fca5a5;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(239, 68, 68, 0.5);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #ef4444;
+      border: 2px solid #fca5a5;
+      cursor: pointer;
+    }
+
+    /* Subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0d1016;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #273040;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased selection:bg-red-500/30 selection:text-red-200">
+
+  <!-- Toast Banner -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden items-center gap-2.5 rounded-lg border border-emerald-500/40 bg-slate-900/95 px-4 py-2.5 text-sm font-medium text-emerald-300 shadow-2xl backdrop-blur">
+    <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+    <span id="toastText">Copied to clipboard</span>
+  </div>
+
+  <!-- Top Command Bar -->
+  <header class="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0d1017]/95 backdrop-blur">
+    <div class="mx-auto max-w-7xl px-4 py-3.5 sm:px-6">
+      <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-500/40 bg-red-950/40 text-red-400 shadow-inner">
+            <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+            </svg>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="truncate text-base font-bold tracking-tight text-slate-100 sm:text-lg">CYLON-78 // VOCODER & TTS WORKBENCH</h1>
+              <span class="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-400">16-Band DSP</span>
+            </div>
+            <p class="truncate text-xs text-slate-400">Live browser audition of the sawtooth vocoder + preloaded MP4 & subtitle generator</p>
+          </div>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-3">
+          <div class="w-36 sm:w-44">
+            <div class="visor-track">
+              <div id="visorEye" class="visor-eye"></div>
+            </div>
+          </div>
+          <span id="audioStatusBadge" class="mono rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300">STANDBY</span>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content Grid -->
+  <main class="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-12">
+
+      <!-- LEFT COLUMN: Interactive Web Audio & Video Test Bench (7 cols) -->
+      <section class="min-w-0 space-y-5 lg:col-span-7">
+
+        <!-- 1. Input Source & Playback Card -->
+        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">1. Modulator Source & Live Test Run</h2>
+              <p class="text-xs text-slate-400">Audition the 16-band sawtooth channel vocoder & auto-preload Section 3</p>
+            </div>
+            <!-- Audition Mode Toggle -->
+            <div class="inline-flex rounded-lg border border-slate-700/80 bg-slate-900 p-0.5 text-xs">
+              <button id="modeVocodedBtn" onclick="setMonitorMode('vocoded')" class="rounded-md bg-red-600 px-2.5 py-1 font-medium text-white shadow transition">Cylon Vocoded</button>
+              <button id="modeDryBtn" onclick="setMonitorMode('dry')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">Dry Modulator</button>
+            </div>
+          </div>
+
+          <!-- Source Tabs -->
+          <div class="mb-4 grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-900/90 p-1">
+            <button id="tabSynth" onclick="selectSourceTab('synth')" class="rounded-md bg-slate-800 py-1.5 text-xs font-medium text-slate-100 shadow-sm transition">
+              Synthetic Cylon Cues
+            </button>
+            <button id="tabFile" onclick="selectSourceTab('file')" class="rounded-md py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+              Upload WAV / MP3
+            </button>
+            <button id="tabMic" onclick="selectSourceTab('mic')" class="rounded-md py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition">
+              Live Microphone
+            </button>
+          </div>
+
+          <!-- Panel A: Synthetic Speech Cues -->
+          <div id="panelSynth" class="space-y-3">
+            <div>
+              <div class="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <label for="ttsTextInput" class="text-xs font-medium text-slate-200">
+                  Type Spoken Text <span class="font-normal text-slate-400">(use <span class="mono text-red-400">|</span> or new lines to split timed subtitle cues)</span>
+                </label>
+                <span id="ttsEngineStatus" class="mono text-[10px] text-amber-400">TTS ENGINE: LOADING...</span>
+              </div>
+              <textarea
+                id="ttsTextInput"
+                rows="3"
+                oninput="schedulePreloadTtsToMp4()"
+                onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){event.preventDefault();startTestRun();}"
+                class="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs leading-relaxed text-slate-100 placeholder-slate-500 focus:border-red-500 focus:outline-none"
+                placeholder="Type any Cylon narration text here and click Speak Typed Text..."
+              >By your command. | Thermal efficiency achieved.</textarea>
+              <div class="mt-2 flex flex-wrap items-center gap-2">
+                <button onclick="startTestRun()" class="inline-flex items-center gap-1.5 rounded-md bg-red-600/90 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-500 transition">
+                  <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                  </svg>
+                  Speak Typed Text
+                </button>
+                <button onclick="preloadTtsToMp4Wrapper({ scroll: true, toast: true, forceUseTts: true })" class="inline-flex items-center gap-1.5 rounded-md border border-amber-500/45 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/60 transition">
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
+                  </svg>
+                  Preload MP4 + Subtitles
+                </button>
+                <button onclick="exportModifiedWav()" class="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 bg-emerald-950/50 px-3 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 transition">
+                  <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                  Export .WAV
+                </button>
+                <button onclick="clearTypedText()" class="rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 transition">
+                  Clear Text
+                </button>
+                <button onclick="downloadCuesTxt()" class="ml-auto rounded-md border border-slate-700 bg-slate-800/90 px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-700 transition">
+                  Save as cues.txt
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <button onclick="selectPhrase(0)" id="phraseBtn0" class="phrase-btn rounded-lg border border-red-500/60 bg-red-950/25 px-3 py-2 text-left text-xs font-medium text-red-200 transition">
+                <div class="mono text-[10px] text-red-400">SAMPLE 01</div>
+                "By your command."
+              </button>
+              <button onclick="selectPhrase(1)" id="phraseBtn1" class="phrase-btn rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-left text-xs font-medium text-slate-300 hover:border-slate-700 transition">
+                <div class="mono text-[10px] text-slate-500">SAMPLE 02</div>
+                "Thermal efficiency achieved."
+              </button>
+              <button onclick="selectPhrase(2)" id="phraseBtn2" class="phrase-btn rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-left text-xs font-medium text-slate-300 hover:border-slate-700 transition">
+                <div class="mono text-[10px] text-slate-500">SAMPLE 03</div>
+                "All systems nominal."
+              </button>
+            </div>
+            <p class="text-[11px] text-slate-500">
+              Press <span class="mono text-slate-300">Ctrl+Enter</span> to audition live. Every change automatically updates the preloaded audio & timed subtitles in Section 3 below.
+            </p>
+          </div>
+
+          <!-- Panel B: Upload Audio File -->
+          <div id="panelFile" class="hidden space-y-3">
+            <label class="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/60 px-4 py-5 text-center hover:border-red-500/50 hover:bg-slate-900 transition">
+              <svg class="mb-1.5 h-6 w-6 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+              </svg>
+              <span id="fileLabel" class="text-xs font-medium text-slate-200">Click to load a dry voice WAV/MP3 (or your saved clip)</span>
+              <span class="mt-0.5 text-[11px] text-slate-500">Processed 100% locally in your browser via Web Audio API</span>
+              <input id="audioFileInput" type="file" accept="audio/*" class="hidden" onchange="handleFileUpload(event)" />
+            </label>
+          </div>
+
+          <!-- Panel C: Live Microphone -->
+          <div id="panelMic" class="hidden space-y-2 rounded-lg border border-slate-800 bg-slate-900/60 p-3.5">
+            <p class="text-xs text-slate-300">Speak into your microphone to hear your own voice converted into a 1978 Centurion in real time.</p>
+            <p id="micErrorMsg" class="hidden text-xs text-amber-400"></p>
+          </div>
+
+          <!-- Transport Controls & Spectrum Canvas -->
+          <div class="mt-4 space-y-3">
+            <div class="relative overflow-hidden rounded-lg border border-slate-800 bg-[#080a0e] p-2">
+              <canvas id="spectrumCanvas" width="640" height="96" class="block h-24 w-full"></canvas>
+              <div class="mt-1 flex justify-between px-1 text-[10px] mono text-slate-500">
+                <span>140 Hz (Chest)</span>
+                <span>650 Hz</span>
+                <span>1.8 kHz (Formants)</span>
+                <span>4.4 kHz + Crisp Consonants</span>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button id="playBtn" onclick="startTestRun()" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-red-950/50 hover:bg-red-500 active:scale-[0.99] transition">
+                <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 20 20">
+                  <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+                </svg>
+                <span id="playBtnLabel">Play Test Run</span>
+              </button>
+
+              <button id="stopBtn" onclick="stopPlayback()" class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 transition">
+                <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                  <rect x="5" y="5" width="10" height="10" rx="1" />
+                </svg>
+                Stop
+              </button>
+
+              <button id="exportWavBtn" onclick="exportModifiedWav()" class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3.5 py-2 text-xs font-semibold text-emerald-300 hover:bg-emerald-900/60 transition">
+                <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                Export .WAV
+              </button>
+
+              <label class="ml-auto inline-flex cursor-pointer items-center gap-2 text-xs text-slate-400 select-none">
+                <input id="loopToggle" type="checkbox" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
+                Loop audition
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. DSP & Preset Tuning Sliders -->
+        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">2. Tune Preset Parameters</h2>
+              <p class="text-xs text-slate-400">Adjustments update the live vocoder, preloaded MP4 audio, and <span class="mono text-slate-300">cylon_preset.json</span></p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="applyQuickPreset(80.0, 0.25, 0.86, 350)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Centurion (80Hz)</button>
+              <button onclick="applyQuickPreset(70.0, 0.22, 0.81, 420)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Imperious Leader (70Hz)</button>
+              <button onclick="applyQuickPreset(88.0, 0.16, 0.88, 300)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Heavy Buzz (88Hz)</button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <!-- Carrier Pitch -->
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3.5">
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="carrierSlider" class="text-xs font-medium text-slate-300">carrier_hz (Sawtooth Pitch)</label>
+                <span id="carrierVal" class="mono text-xs font-semibold text-red-400">80.0 Hz</span>
+              </div>
+              <input id="carrierSlider" type="range" min="65" max="110" step="0.5" value="80.0" class="w-full" oninput="updateParam('carrier_hz', parseFloat(this.value))" />
+              <div class="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>65 Hz (Deep)</span>
+                <span>80 Hz (Classic)</span>
+                <span>110 Hz (Sharp)</span>
+              </div>
+            </div>
+
+            <!-- Clarity / Consonant Blend -->
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3.5">
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="claritySlider" class="text-xs font-medium text-slate-300">clarity (Consonant Blend)</label>
+                <span id="clarityVal" class="mono text-xs font-semibold text-red-400">0.25</span>
+              </div>
+              <input id="claritySlider" type="range" min="0.0" max="0.45" step="0.01" value="0.25" class="w-full" oninput="updateParam('clarity', parseFloat(this.value))" />
+              <div class="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>0.00 (Pure Synth)</span>
+                <span>0.25 (Crisp)</span>
+                <span>0.45 (Natural)</span>
+              </div>
+            </div>
+
+            <!-- Speech Speed -->
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3.5">
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="speedSlider" class="text-xs font-medium text-slate-300">speed (Kokoro TTS Rate)</label>
+                <span id="speedVal" class="mono text-xs font-semibold text-amber-400">0.86x</span>
+              </div>
+              <input id="speedSlider" type="range" min="0.75" max="1.10" step="0.01" value="0.86" class="w-full" oninput="updateParam('speed', parseFloat(this.value))" />
+              <div class="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>0.75x (Slow)</span>
+                <span>0.86x (Deliberate)</span>
+                <span>1.10x (Brisk)</span>
+              </div>
+            </div>
+
+            <!-- Pause Duration -->
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3.5">
+              <div class="mb-1.5 flex items-center justify-between">
+                <label for="pauseSlider" class="text-xs font-medium text-slate-300">pause_ms ("|" Split Silence)</label>
+                <span id="pauseVal" class="mono text-xs font-semibold text-amber-400">350 ms</span>
+              </div>
+              <input id="pauseSlider" type="range" min="100" max="800" step="25" value="350" class="w-full" oninput="updateParam('pause_ms', parseInt(this.value, 10))" />
+              <div class="mt-1 flex justify-between text-[10px] text-slate-500">
+                <span>100 ms</span>
+                <span>350 ms</span>
+                <span>800 ms</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. MP4 Video Wrapper, Scanning Red Eye & Preloaded Subtitles -->
+        <div id="sectionMp4Wrapper" class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">3. Wrap .WAV as .MP4 with Scanning Red Eye & Subtitles</h2>
+              <p class="text-xs text-slate-400">Preloaded from your typed text & timed cues (or drop a custom .WAV)</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <span id="mp4EngineStatus" class="mono rounded border border-slate-700 bg-slate-800/80 px-2 py-0.5 text-[10px] text-amber-300">ENCODER: CHECKING...</span>
+              <span class="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-emerald-300">H.264 / AAC MP4</span>
+            </div>
+          </div>
+
+          <!-- Image & Preloaded Audio Inputs -->
+          <div class="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <label
+              id="videoImageDropzone"
+              ondragover="event.preventDefault();this.classList.add('border-red-500','bg-slate-900');"
+              ondragleave="this.classList.remove('border-red-500','bg-slate-900');"
+              ondrop="handleVideoDrop(event, 'image')"
+              class="flex cursor-pointer flex-col justify-center rounded-lg border border-dashed border-slate-700 bg-slate-900/60 px-3.5 py-3 hover:border-red-500/50 hover:bg-slate-900 transition"
+            >
+              <div class="flex items-center gap-2 text-xs font-medium text-slate-200">
+                <svg class="h-4 w-4 shrink-0 text-amber-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <span id="videoImageLabel" class="truncate">1. Drop or Select knight-mark.jpg / .png</span>
+              </div>
+              <span class="mt-1 text-[10px] text-slate-500">Uses your exact image at native resolution (auto-fits visor)</span>
+              <input id="videoImageInput" type="file" accept="image/*" class="hidden" onchange="handleVideoImageUpload(event)" />
+            </label>
+
+            <label
+              id="videoAudioDropzone"
+              ondragover="event.preventDefault();this.classList.add('border-red-500','bg-slate-900');"
+              ondragleave="this.classList.remove('border-red-500','bg-slate-900');"
+              ondrop="handleVideoDrop(event, 'audio')"
+              class="flex cursor-pointer flex-col justify-center rounded-lg border border-dashed border-emerald-500/40 bg-emerald-950/15 px-3.5 py-3 hover:border-red-500/50 hover:bg-slate-900 transition"
+            >
+              <div class="flex items-center gap-2 text-xs font-medium text-emerald-200">
+                <svg class="h-4 w-4 shrink-0 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+                </svg>
+                <span id="videoAudioLabel" class="truncate">2. Preloaded: Typed Vocoded TTS</span>
+              </div>
+              <span id="videoAudioSub" class="mt-1 text-[10px] text-emerald-300/80">Synced with Section 1 text • Or click/drop a custom .WAV</span>
+              <input id="videoAudioInput" type="file" accept="audio/*" class="hidden" onchange="handleVideoAudioUpload(event)" />
+            </label>
+          </div>
+
+          <!-- Preloaded Subtitles & Captions Panel -->
+          <div class="mb-4 rounded-lg border border-slate-800 bg-slate-900/65 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-200 select-none">
+                <input id="burnSubtitlesToggle" type="checkbox" checked onchange="updateMp4CliCommand()" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
+                <span>Burn Subtitles into MP4</span>
+              </label>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <select id="subtitleStyleSelect" aria-label="Subtitle Visual Style" class="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] font-medium text-slate-200 focus:border-red-500 focus:outline-none">
+                  <option value="hud">Style: Cylon HUD</option>
+                  <option value="broadcast">Style: Broadcast Bar</option>
+                  <option value="minimal">Style: Minimal Cinema</option>
+                </select>
+                <button onclick="downloadSubtitlesSrt()" class="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700 transition">
+                  Download .SRT
+                </button>
+              </div>
+            </div>
+
+            <div id="subtitleCuesPreview" class="mt-2.5 space-y-1.5"></div>
+          </div>
+
+          <!-- Interactive Visor Canvas -->
+          <div
+            ondragover="event.preventDefault();"
+            ondrop="handleVideoDrop(event, 'auto')"
+            class="relative overflow-hidden rounded-lg border border-slate-800 bg-[#07090d]"
+          >
+            <div class="flex items-center justify-center bg-[#07090d] p-2">
+              <canvas id="videoPreviewCanvas" width="640" height="440" style="aspect-ratio: 640 / 440;" class="block h-auto w-auto max-h-[420px] max-w-full cursor-pointer select-none touch-none rounded"></canvas>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 bg-slate-950/90 px-3 py-1.5 text-[11px] text-slate-400">
+              <span id="visorCanvasHint">Click or drop your helmet image above (or click 'Load Demo Helmet')</span>
+              <div class="flex flex-wrap items-center gap-3">
+                <label class="inline-flex cursor-pointer items-center gap-1.5 font-medium text-red-300">
+                  <input id="scanningRedEyeToggle" type="checkbox" checked onchange="onToggleScanningRedEye()" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
+                  Scanning red eye
+                </label>
+                <label class="inline-flex cursor-pointer items-center gap-1.5 text-slate-300">
+                  <input id="eraseStaticEyeToggle" type="checkbox" checked onchange="rebuildCleanedHelmetCanvas()" class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
+                  Erase static red eye
+                </label>
+                <label class="inline-flex cursor-pointer items-center gap-1.5 text-slate-300">
+                  <input id="showVisorGuideToggle" type="checkbox" checked class="h-3.5 w-3.5 rounded border-slate-700 bg-slate-900 accent-red-500" />
+                  Show guide box
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scan Tuning Sliders -->
+          <div id="scanSlidersRow" class="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2 transition-opacity">
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3">
+              <div class="mb-1 flex items-center justify-between">
+                <label for="scanSpeedSlider" class="text-xs font-medium text-slate-300">Eye Scan Speed</label>
+                <span id="scanSpeedVal" class="mono text-xs font-semibold text-red-400">0.75 Hz</span>
+              </div>
+              <input id="scanSpeedSlider" type="range" min="0.25" max="1.80" step="0.05" value="0.75" class="w-full" oninput="updateVideoParam('scanHz', parseFloat(this.value))" />
+            </div>
+
+            <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3">
+              <div class="mb-1 flex items-center justify-between">
+                <label for="eyeGlowSlider" class="text-xs font-medium text-slate-300">Eye Glow & Size</label>
+                <span id="eyeGlowVal" class="mono text-xs font-semibold text-red-400">1.00x</span>
+              </div>
+              <input id="eyeGlowSlider" type="range" min="0.50" max="1.80" step="0.05" value="1.00" class="w-full" oninput="updateVideoParam('eyeScale', parseFloat(this.value))" />
+            </div>
+          </div>
+
+          <!-- Render Progress Bar -->
+          <div id="mp4ProgressWrap" class="mt-3 hidden space-y-1">
+            <div class="flex justify-between text-[11px] mono text-slate-300">
+              <span id="mp4ProgressLabel">Encoding MP4 frames...</span>
+              <span id="mp4ProgressPct">0%</span>
+            </div>
+            <div class="h-2 w-full overflow-hidden rounded-full bg-slate-800">
+              <div id="mp4ProgressBar" class="h-full w-0 bg-gradient-to-r from-red-600 to-amber-500 transition-all duration-150"></div>
+            </div>
+          </div>
+
+          <!-- Diagnostic Error Box -->
+          <div id="mp4ErrorBox" class="mt-3 hidden rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-xs text-red-200"></div>
+
+          <!-- Export & Preview Actions -->
+          <div class="mt-4 flex flex-wrap items-center gap-2">
+            <button id="exportMp4Btn" onclick="exportCylonMp4()" class="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-xs font-semibold text-white shadow-md shadow-red-950/50 hover:bg-red-500 active:scale-[0.99] transition">
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+              </svg>
+              <span>Render & Download .MP4</span>
+            </button>
+
+            <button onclick="previewVideoWithAudio()" class="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/40 px-3 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-900/50 transition">
+              <svg class="h-3.5 w-3.5" fill="currentColor" viewBox="0 0 20 20">
+                <path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z" />
+              </svg>
+              Preview Sync
+            </button>
+
+            <button onclick="loadDemoHelmet()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:border-red-500/50 hover:bg-slate-700 transition">
+              Load Demo Helmet
+            </button>
+
+            <button onclick="resetVisorBox()" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:bg-slate-700 transition">
+              Reset Visor Box
+            </button>
+
+            <button id="clearVideoAudioBtn" onclick="clearLoadedVideoAudio()" class="hidden rounded-lg border border-emerald-500/40 bg-emerald-950/40 px-2.5 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-900/50 transition">
+              Use Preloaded TTS
+            </button>
+
+            <span id="videoAudioSourceBadge" class="ml-auto mono text-[11px] text-emerald-300">AUDIO: PRELOADED TTS</span>
+          </div>
+
+          <!-- Inline Rendered Video Verification Player -->
+          <div id="mp4OutputCard" class="mt-4 hidden space-y-2 rounded-lg border border-emerald-500/35 bg-slate-950/90 p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="mp4OutputMeta" class="mono text-[11px] text-emerald-300">RENDERED: cylon_visor.mp4</span>
+              <a id="mp4OutputDownloadLink" href="#" download="cylon_visor.mp4" class="rounded bg-emerald-600/80 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-500 transition">Download Again</a>
+            </div>
+            <video id="mp4OutputPreview" controls playsinline class="mx-auto max-h-72 w-full rounded border border-slate-800 bg-black"></video>
+          </div>
+
+          <!-- Synced Local FFmpeg CLI Command -->
+          <div class="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-800/90 bg-black/50 px-3 py-2 mono text-[11px] text-slate-300">
+            <span id="mp4CliCommand" class="min-w-0 truncate">python make_cylon_mp4.py knight-mark.jpg cylon_narration.wav --visor 0.215,0.515,0.560,0.140 --scan-hz 0.75 --eye-scale 1.00 --srt cylon_subtitles.srt</span>
+            <button onclick="copyText(document.getElementById('mp4CliCommand').textContent)" class="shrink-0 rounded bg-slate-800 px-2 py-0.5 text-[10px] font-semibold text-slate-200 hover:bg-slate-700">Copy CLI</button>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- RIGHT COLUMN: Local Reproducible Kit (5 cols) -->
+      <section class="min-w-0 space-y-5 lg:col-span-5">
+
+        <!-- Checklist Card -->
+        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">4. Complete Local Setup Checklist</h2>
+          <p class="mt-0.5 text-xs text-slate-400">Everything required for 100% offline, deterministic generation on Linux/macOS/Windows:</p>
+
+          <div class="mt-3 space-y-2 text-xs">
+            <div class="flex items-start gap-2.5 rounded-lg border border-slate-800/80 bg-slate-900/60 p-2.5">
+              <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[10px] font-bold text-emerald-400">1</span>
+              <div class="min-w-0 flex-1">
+                <div class="font-medium text-slate-200">System Phonemizer + Python Dependencies</div>
+                <div class="mt-1 flex items-center justify-between gap-2 rounded bg-black/50 px-2.5 py-1.5 mono text-[11px] text-slate-300">
+                  <span class="min-w-0 truncate">pip install kokoro soundfile numpy scipy</span>
+                  <button onclick="copyText('pip install kokoro soundfile numpy scipy')" class="shrink-0 text-slate-400 hover:text-white">Copy</button>
+                </div>
+                <div class="mt-1 text-[11px] text-slate-500">Plus <span class="mono text-slate-400">sudo apt install espeak-ng</span> on Ubuntu/Debian.</div>
+              </div>
+            </div>
+
+            <div class="flex items-start gap-2.5 rounded-lg border border-slate-800/80 bg-slate-900/60 p-2.5">
+              <span class="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[10px] font-bold text-emerald-400">2</span>
+              <div class="min-w-0 flex-1">
+                <div class="font-medium text-slate-200">Run Single Line or Batch Cue Sheet</div>
+                <div class="mt-1 flex items-center justify-between gap-2 rounded bg-black/50 px-2.5 py-1.5 mono text-[11px] text-slate-300">
+                  <span class="min-w-0 truncate">python cylon_tts.py "By your command."</span>
+                  <button onclick="copyText('python cylon_tts.py &quot;By your command.&quot;')" class="shrink-0 text-slate-400 hover:text-white">Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Synced cylon_preset.json Card -->
+        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <div class="mb-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="mono text-xs font-semibold text-amber-400">cylon_preset.json</span>
+              <span class="rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">Live Synced</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="copyPresetJson()" class="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition">Copy JSON</button>
+              <button onclick="downloadPresetJson()" class="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition">Download</button>
+            </div>
+          </div>
+          <pre id="presetJsonPreview" class="mono overflow-x-auto rounded-lg border border-slate-800/90 bg-[#080a0e] p-3 text-xs leading-relaxed text-emerald-300"></pre>
+        </div>
+
+        <!-- Complete cylon_tts.py & make_cylon_mp4.py Card -->
+        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
+          <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-slate-900 p-0.5 text-xs">
+              <button id="scriptTabTts" onclick="selectScriptTab('tts')" class="rounded-md bg-slate-800 px-2.5 py-1 font-semibold text-red-400 transition">cylon_tts.py</button>
+              <button id="scriptTabMp4" onclick="selectScriptTab('mp4')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">make_cylon_mp4.py</button>
+            </div>
+            <div class="flex items-center gap-2">
+              <button onclick="copyPythonScript()" class="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition">Copy Script</button>
+              <button onclick="downloadPythonScript()" class="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition">Download .py</button>
+            </div>
+          </div>
+          <pre id="pythonCodePreview" class="mono max-h-64 overflow-auto rounded-lg border border-slate-800/90 bg-[#080a0e] p-3 text-[11px] leading-relaxed text-slate-300"></pre>
+        </div>
+
+      </section>
+    </div>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. STATE & PRESET SYNCHRONIZATION
+    // =========================================================================
+    const presetState = {
+      voice: "am_adam",
+      seed: 42,
+      speed: 0.86,
+      carrier_hz: 80.0,
+      clarity: 0.25,
+      pause_ms: 350
+    };
+
+    const PYTHON_SCRIPT_SOURCE = `#!/usr/bin/env python3
+"""
+Repeatable 1978 Cylon Homage TTS
+Usage:
+  python cylon_tts.py "By your command. | The grill has reached target temperature."
+  python cylon_tts.py cues.txt -o out_wavs
+"""
+
+import argparse
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+import torch
+from kokoro import KPipeline
+from scipy import signal
+
+DEFAULT_PRESET = {
+    "voice": "am_adam",
+    "seed": 42,
+    "speed": 0.86,
+    "carrier_hz": 80.0,
+    "clarity": 0.25,
+    "pause_ms": 350,
+}
+
+
+def load_preset(path: Path) -> dict:
+    if not path.exists():
+        path.write_text(json.dumps(DEFAULT_PRESET, indent=2) + "\\n")
+        return dict(DEFAULT_PRESET)
+    return {**DEFAULT_PRESET, **json.loads(path.read_text())}
+
+
+def normalize_text(text: str) -> str:
+    text = text.replace("%", " percent").replace("&", " and ")
+    return re.sub(r"\\s+", " ", text).strip()
+
+
+def vocode_cylon(speech: np.ndarray, fs: int, carrier_hz: float, clarity: float) -> np.ndarray:
+    x = speech.astype(np.float64)
+    t = np.arange(len(x), dtype=np.float64) / fs
+    carrier = signal.sawtooth(2.0 * np.pi * carrier_hz * t)
+
+    edges = np.geomspace(140.0, 4400.0, 17)  # 16 bands
+    sos_env = signal.butter(2, 35.0, btype="low", fs=fs, output="sos")
+    vocoded = np.zeros_like(x)
+
+    for lo, hi in zip(edges[:-1], edges[1:]):
+        sos_bp = signal.butter(2, [lo, hi], btype="bandpass", fs=fs, output="sos")
+        env = signal.sosfilt(sos_env, np.abs(signal.sosfilt(sos_bp, x)))
+        vocoded += signal.sosfilt(sos_bp, carrier) * env
+
+    vocoded /= np.max(np.abs(vocoded)) + 1e-9
+
+    # Blend high-passed consonants back in so words stay crisp
+    sos_hp = signal.butter(3, 2200.0, btype="highpass", fs=fs, output="sos")
+    consonants = signal.sosfilt(sos_hp, x)
+    consonants /= np.max(np.abs(consonants)) + 1e-9
+
+    out = (1.0 - clarity) * vocoded + clarity * consonants
+    out = np.tanh(out * 1.5)
+    out = (out / (np.max(np.abs(out)) + 1e-9)) * 0.89
+    return out.astype(np.float32)
+
+
+def render_line(pipeline: KPipeline, line: str, preset: dict, fs: int = 24000) -> np.ndarray:
+    torch.manual_seed(preset["seed"])
+    np.random.seed(preset["seed"])
+
+    silence = np.zeros(int(fs * (preset["pause_ms"] / 1000.0)), dtype=np.float32)
+    segments = [normalize_text(part) for part in line.split("|") if normalize_text(part)]
+
+    dry_parts = []
+    for idx, seg in enumerate(segments):
+        chunks = [a for _, _, a in pipeline(seg, voice=preset["voice"], speed=preset["speed"]) if a is not None]
+        if chunks:
+            dry_parts.append(np.concatenate(chunks))
+            if idx < len(segments) - 1:
+                dry_parts.append(silence)
+
+    dry = np.concatenate(dry_parts)
+    return vocode_cylon(dry, fs=fs, carrier_hz=preset["carrier_hz"], clarity=preset["clarity"])
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Simple repeatable Cylon narrator TTS")
+    parser.add_argument("source", help="Quoted text string OR path to a .txt file (one cue per line)")
+    parser.add_argument("-o", "--outdir", default="out", help="Output directory for WAV files")
+    parser.add_argument("-p", "--preset", default="cylon_preset.json", help="Path to JSON preset")
+    args = parser.parse_args()
+
+    preset = load_preset(Path(args.preset))
+    outdir = Path(args.outdir)
+    outdir.mkdir(parents=True, exist_ok=True)
+
+    src_path = Path(args.source)
+    if src_path.is_file():
+        cues = [ln.strip() for ln in src_path.read_text().splitlines() if ln.strip() and not ln.strip().startswith("#")]
+    else:
+        cues = [args.source]
+
+    pipeline = KPipeline(lang_code="a")
+    for i, cue in enumerate(cues, start=1):
+        audio = render_line(pipeline, cue, preset)
+        out_file = outdir / f"cue_{i:03d}.wav"
+        sf.write(out_file, audio, 24000)
+        print(f"Wrote {out_file}")
+
+
+if __name__ == "__main__":
+    main()
+`;
+
+    const MAKE_MP4_PYTHON_SOURCE = `#!/usr/bin/env python3
+"""
+Wrap a WAV file and helmet image into an MP4 with a scanning red Cylon eye and optional SRT subtitles.
+Dependencies: pip install pillow numpy (plus system ffmpeg)
+Usage:
+  python make_cylon_mp4.py knight-mark.jpg cylon_narration.wav -o cylon_visor.mp4 --srt cylon_subtitles.srt
+"""
+
+import argparse
+import math
+import re
+import subprocess
+import textwrap
+import wave
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+
+def parse_srt_cues(srt_path: str | None) -> list[tuple[float, float, str]]:
+    if not srt_path:
+        return []
+    raw = open(srt_path, "r", encoding="utf-8").read().strip()
+    if not raw:
+        return []
+    blocks = re.split(r"\\r?\\n\\s*\\r?\\n", raw)
+    cues = []
+    ts_re = re.compile(r"(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})\\s*-->\\s*(\\d{2}):(\\d{2}):(\\d{2})[,.](\\d{3})")
+    for blk in blocks:
+        lines = [ln.strip() for ln in blk.splitlines() if ln.strip()]
+        if len(lines) < 2:
+            continue
+        m = ts_re.search(lines[1]) or ts_re.search(lines[0])
+        if not m:
+            continue
+        h1, m1, s1, ms1, h2, m2, s2, ms2 = map(int, m.groups())
+        t0 = h1 * 3600 + m1 * 60 + s1 + ms1 / 1000.0
+        t1 = h2 * 3600 + m2 * 60 + s2 + ms2 / 1000.0
+        text_start = 2 if ts_re.search(lines[1]) else 1
+        txt = " ".join(lines[text_start:]).strip()
+        if txt:
+            cues.append((t0, t1, txt))
+    return cues
+
+
+def draw_subtitle_pil(img: Image.Image, text: str):
+    if not text:
+        return
+    w, h = img.size
+    font_size = max(16, int(min(w, h) * 0.036))
+    try:
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf", font_size)
+    except Exception:
+        font = ImageFont.load_default()
+
+    wrapped = textwrap.fill(text, width=max(18, int((w * 0.82) / max(8, font_size * 0.56))))
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+    bbox = draw.multiline_textbbox((0, 0), wrapped, font=font, align="center", spacing=6)
+    tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
+    pad_x, pad_y = int(font_size * 0.7), int(font_size * 0.42)
+    bx0 = max(12, (w - tw) // 2 - pad_x)
+    bx1 = min(w - 12, (w + tw) // 2 + pad_x)
+    by1 = h - max(18, int(h * 0.045))
+    by0 = max(12, by1 - th - pad_y * 2)
+
+    draw.rounded_rectangle((bx0, by0, bx1, by1), radius=10, fill=(8, 11, 17, 215), outline=(239, 68, 68, 120), width=2)
+    draw.multiline_text(((w - tw) // 2, by0 + pad_y), wrapped, font=font, fill=(248, 250, 252, 255), align="center", spacing=6)
+    img.paste(Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB"))
+
+
+def load_wav_envelope(wav_path: str, fps: int, pad_sec: float) -> tuple[np.ndarray, float]:
+    with wave.open(wav_path, "rb") as wf:
+        fs = wf.getframerate()
+        n_channels = wf.getnchannels()
+        sampwidth = wf.getsampwidth()
+        n_frames = wf.getnframes()
+        raw = wf.readframes(n_frames)
+
+    if sampwidth == 2:
+        samples = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif sampwidth == 4:
+        samples = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        samples = np.zeros(max(1, n_frames), dtype=np.float32)
+
+    if n_channels > 1 and len(samples) >= n_channels:
+        samples = samples.reshape(-1, n_channels).mean(axis=1)
+
+    audio_dur = len(samples) / float(fs)
+    total_dur = audio_dur + 2.0 * pad_sec
+    total_video_frames = max(1, int(math.ceil(total_dur * fps)))
+    rms_env = np.zeros(total_video_frames, dtype=np.float32)
+
+    spf = max(1, int(fs / fps))
+    for i in range(total_video_frames):
+        t_audio = (i / float(fps)) - pad_sec
+        if 0.0 <= t_audio < audio_dur:
+            s0 = int(t_audio * fs)
+            s1 = min(len(samples), s0 + spf)
+            if s1 > s0:
+                rms_env[i] = float(np.sqrt(np.mean(samples[s0:s1] ** 2)))
+    return rms_env, total_dur
+
+
+def erase_static_red_eye(img_arr: np.ndarray, box: tuple[int, int, int, int]) -> np.ndarray:
+    x0, y0, x1, y1 = box
+    roi = img_arr[y0:y1, x0:x1].astype(np.float32)
+    r, g, b = roi[:, :, 0], roi[:, :, 1], roi[:, :, 2]
+    red_halo = (r > 42) & (r > np.maximum(g, b) * 1.32)
+    bright_core = (r > 125) & (g > 75) & (b > 75) & (r >= g) & (r >= b)
+    eye_mask = red_halo | bright_core
+    dark_mask = (~eye_mask) & (r < 72) & (g < 72) & (b < 78)
+    fill_rgb = np.median(roi[dark_mask], axis=0) if np.any(dark_mask) else np.array([16.0, 18.0, 24.0])
+    roi[eye_mask] = fill_rgb
+    out = img_arr.copy()
+    out[y0:y1, x0:x1] = np.clip(roi, 0, 255).astype(np.uint8)
+    return out
+
+
+def render_mp4(
+    image_path: str,
+    wav_path: str,
+    out_mp4: str,
+    visor: tuple[float, float, float, float] = (0.215, 0.515, 0.560, 0.140),
+    fps: int = 30,
+    scan_hz: float = 0.75,
+    eye_scale: float = 1.0,
+    pad_sec: float = 0.25,
+    srt_path: str | None = None,
+    scan_eye: bool = True,
+):
+    rms_env, total_dur = load_wav_envelope(wav_path, fps=fps, pad_sec=pad_sec)
+    total_frames = len(rms_env)
+    sub_cues = parse_srt_cues(srt_path)
+
+    base = Image.open(image_path).convert("RGB")
+    w = max(2, (base.width // 2) * 2)
+    h = max(2, (base.height // 2) * 2)
+    base = base.resize((w, h), Image.Resampling.LANCZOS)
+
+    vx, vy, vw, vh = int(w * visor[0]), int(h * visor[1]), max(4, int(w * visor[2])), max(4, int(h * visor[3]))
+    cleaned = Image.fromarray(erase_static_red_eye(np.array(base), (vx, vy, min(w, vx + vw), min(h, vy + vh))))
+
+    slit_mask = Image.new("L", (w, h), 0)
+    mdraw = ImageDraw.Draw(slit_mask)
+    mdraw.rounded_rectangle(
+        (int(vx + vw * 0.03), int(vy + vh * 0.12), int(vx + vw * 0.97), int(vy + vh * 0.88)),
+        radius=max(4, int(vh * 0.25)),
+        fill=255,
+    )
+
+    delay_ms = int(round(pad_sec * 1000))
+    cmd = [
+        "ffmpeg", "-y",
+        "-f", "rawvideo", "-vcodec", "rawvideo", "-pix_fmt", "rgb24",
+        "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
+        "-i", wav_path,
+        "-af", f"adelay={delay_ms}|{delay_ms},apad=pad_dur={pad_sec}",
+        "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1",
+        "-pix_fmt", "yuv420p", "-g", str(fps), "-crf", "18",
+        "-c:a", "aac", "-profile:a", "aac_low", "-ac", "2", "-ar", "48000", "-b:a", "128k",
+        "-movflags", "+faststart", "-t", f"{total_dur:.3f}", out_mp4,
+    ]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    for idx in range(total_frames):
+        t = idx / float(fps)
+        if scan_eye:
+            phase = 2.0 * math.pi * scan_hz * t
+            u = math.sin(phase)
+            vel = math.cos(phase)
+            ex = vx + vw * 0.5 + u * (vw * 0.37)
+            ey = vy + vh * 0.52
+
+            scale = eye_scale * (1.0 + min(0.28, float(rms_env[idx]) * 0.55))
+            rx = max(8, int(vw * 0.14 * scale))
+            ry = max(4, int(vh * 0.36 * scale))
+
+            overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            draw = ImageDraw.Draw(overlay)
+
+            tx = ex - vel * (vw * 0.11)
+            draw.ellipse((tx - rx * 1.4, ey - ry * 0.85, tx + rx * 1.4, ey + ry * 0.85), fill=(239, 30, 30, 115))
+            draw.ellipse((ex - rx, ey - ry, ex + rx, ey + ry), fill=(255, 45, 35, 225))
+            overlay = overlay.filter(ImageFilter.GaussianBlur(radius=max(3, vh * 0.18)))
+
+            cdraw = ImageDraw.Draw(overlay)
+            cx, cy = max(4, int(vw * 0.045 * scale)), max(2, int(vh * 0.14 * scale))
+            cdraw.ellipse((ex - cx, ey - cy, ex + cx, ey + cy), fill=(255, 245, 245, 250))
+
+            clipped = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            clipped.paste(overlay, (0, 0), slit_mask)
+
+            frame = Image.alpha_composite(cleaned.convert("RGBA"), clipped).convert("RGB")
+        else:
+            frame = cleaned.copy()
+
+        active_sub = next((txt for (t0, t1, txt) in sub_cues if t0 <= t <= t1), "")
+        if active_sub:
+            draw_subtitle_pil(frame, active_sub)
+        proc.stdin.write(frame.tobytes())
+
+    proc.stdin.close()
+    ret = proc.wait()
+    if ret != 0:
+        raise RuntimeError(f"ffmpeg exited with code {ret}")
+    print(f"Wrote {out_mp4}")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description="Wrap WAV + Cylon helmet image into scanning red-eye MP4")
+    p.add_argument("image", help="Helmet image (e.g. knight-mark.jpg)")
+    p.add_argument("wav", help="Input narration WAV file (e.g. cylon_narration.wav)")
+    p.add_argument("-o", "--output", default="cylon_visor.mp4", help="Output MP4 path")
+    p.add_argument("--visor", default="0.215,0.515,0.560,0.140", help="Normalized x,y,w,h visor box")
+    p.add_argument("--fps", type=int, default=30)
+    p.add_argument("--scan-hz", type=float, default=0.75)
+    p.add_argument("--eye-scale", type=float, default=1.0)
+    p.add_argument("--pad", type=float, default=0.25, help="Lead-in/out silence padding in seconds")
+    p.add_argument("--srt", default=None, help="Optional .srt subtitle file to burn into video")
+    p.add_argument("--no-scan-eye", action="store_true", help="Disable the animated scanning red eye overlay")
+    args = p.parse_args()
+    v_tuple = tuple(float(v) for v in args.visor.split(","))
+    render_mp4(
+        args.image,
+        args.wav,
+        args.output,
+        visor=v_tuple,
+        fps=args.fps,
+        scan_hz=args.scan_hz,
+        eye_scale=args.eye_scale,
+        pad_sec=args.pad,
+        srt_path=args.srt,
+        scan_eye=not args.no_scan_eye,
+    )
+`;
+
+    let activeScriptTab = "tts";
+
+    function selectScriptTab(tab) {
+      activeScriptTab = tab;
+      const ttsBtn = document.getElementById("scriptTabTts");
+      const mp4Btn = document.getElementById("scriptTabMp4");
+      if (tab === "tts") {
+        ttsBtn.className = "rounded-md bg-slate-800 px-2.5 py-1 font-semibold text-red-400 transition";
+        mp4Btn.className = "rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition";
+      } else {
+        mp4Btn.className = "rounded-md bg-slate-800 px-2.5 py-1 font-semibold text-amber-400 transition";
+        ttsBtn.className = "rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition";
+      }
+      refreshCodeViews();
+    }
+
+    function refreshCodeViews() {
+      document.getElementById("presetJsonPreview").textContent = JSON.stringify(presetState, null, 2);
+      document.getElementById("pythonCodePreview").textContent =
+        activeScriptTab === "tts" ? PYTHON_SCRIPT_SOURCE : MAKE_MP4_PYTHON_SOURCE;
+    }
+
+    function updateParam(key, val) {
+      presetState[key] = val;
+      if (key === "carrier_hz") {
+        document.getElementById("carrierVal").textContent = `${val.toFixed(1)} Hz`;
+        if (carrierOsc1 && audioCtx) {
+          carrierOsc1.frequency.setTargetAtTime(val, audioCtx.currentTime, 0.02);
+          carrierOsc2.frequency.setTargetAtTime(val * 1.0035, audioCtx.currentTime, 0.02);
+        }
+      } else if (key === "clarity") {
+        document.getElementById("clarityVal").textContent = val.toFixed(2);
+        updateMixNodes();
+      } else if (key === "speed") {
+        document.getElementById("speedVal").textContent = `${val.toFixed(2)}x`;
+      } else if (key === "pause_ms") {
+        document.getElementById("pauseVal").textContent = `${val} ms`;
+      }
+      refreshCodeViews();
+      schedulePreloadTtsToMp4();
+    }
+
+    function applyQuickPreset(carrier, clarity, speed, pauseMs) {
+      document.getElementById("carrierSlider").value = carrier;
+      document.getElementById("claritySlider").value = clarity;
+      document.getElementById("speedSlider").value = speed;
+      document.getElementById("pauseSlider").value = pauseMs;
+      updateParam("carrier_hz", carrier);
+      updateParam("clarity", clarity);
+      updateParam("speed", speed);
+      updateParam("pause_ms", pauseMs);
+      showToast("Preset loaded");
+    }
+
+    // =========================================================================
+    // 2. WEB AUDIO 16-BAND SAWTOOTH CHANNEL VOCODER ENGINE
+    // =========================================================================
+    let audioCtx = null;
+    let vocoderBuilt = false;
+    let modulatorBus = null;
+    let vocodedWetGain = null;
+    let consonantWetGain = null;
+    let dryMonitorGain = null;
+    let masterOutGain = null;
+    let carrierOsc1 = null;
+    let carrierOsc2 = null;
+    let bandAnalysers = [];
+    let previewAnalyser = null;
+    let isPlaying = false;
+    let monitorMode = "vocoded"; // 'vocoded' | 'dry'
+    let currentSourceTab = "synth"; // 'synth' | 'file' | 'mic'
+    let selectedPhraseIndex = 0;
+    let uploadedAudioBuffer = null;
+    let activeBufferNode = null;
+    let activeMicStream = null;
+    let activeMicNode = null;
+    let playbackStopTimer = null;
+
+    // Preloaded TTS -> MP4 & Timed Subtitles State
+    let mp4AudioSourcePreference = "tts"; // 'tts' | 'file'
+    let preloadedTtsPackage = null; // { stereoBuffer, durationSec, cues, sourceText }
+    let subtitleCues = []; // Array<{ index, text, startSec, endSec }>
+    let preloadDebounceTimer = null;
+    let previewSyncStartTime = null;
+    let previewSyncDuration = 0;
+
+    const PRESET_CUES = [
+      "By your command. | Thermal efficiency achieved.",
+      "Thermal efficiency achieved. | All systems operating within nominal parameters.",
+      "All systems nominal. | Awaiting further tactical directives."
+    ];
+
+    function sanitizeSpeechSegment(seg) {
+      return seg
+        .replace(/%/g, " percent")
+        .replace(/&/g, " and ")
+        .replace(/[^a-zA-Z0-9\s.,?!'-]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function updateMixNodes() {
+      if (!vocoderBuilt || !audioCtx) return;
+      const now = audioCtx.currentTime;
+      const clarity = presetState.clarity;
+      if (monitorMode === "vocoded") {
+        vocodedWetGain.gain.setTargetAtTime(1.0 - clarity, now, 0.02);
+        consonantWetGain.gain.setTargetAtTime(clarity * 1.35, now, 0.02);
+        dryMonitorGain.gain.setTargetAtTime(0.0, now, 0.02);
+      } else {
+        vocodedWetGain.gain.setTargetAtTime(0.0, now, 0.02);
+        consonantWetGain.gain.setTargetAtTime(0.0, now, 0.02);
+        dryMonitorGain.gain.setTargetAtTime(0.85, now, 0.02);
+      }
+    }
+
+    function setMonitorMode(mode) {
+      monitorMode = mode;
+      const vocBtn = document.getElementById("modeVocodedBtn");
+      const dryBtn = document.getElementById("modeDryBtn");
+      if (mode === "vocoded") {
+        vocBtn.className = "rounded-md bg-red-600 px-2.5 py-1 font-medium text-white shadow transition";
+        dryBtn.className = "rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition";
+      } else {
+        dryBtn.className = "rounded-md bg-amber-600 px-2.5 py-1 font-medium text-white shadow transition";
+        vocBtn.className = "rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition";
+      }
+      updateMixNodes();
+      schedulePreloadTtsToMp4();
+      if (isPlaying) {
+        setPlaybackUiState(true, mode === "vocoded" ? "VOCODING // LIVE" : "DRY MONITOR");
+      }
+    }
+
+    function selectSourceTab(tab) {
+      stopPlayback();
+      currentSourceTab = tab;
+      const tabs = ["synth", "file", "mic"];
+      const tabIds = { synth: "tabSynth", file: "tabFile", mic: "tabMic" };
+      const panelIds = { synth: "panelSynth", file: "panelFile", mic: "panelMic" };
+
+      for (const t of tabs) {
+        const btn = document.getElementById(tabIds[t]);
+        const panel = document.getElementById(panelIds[t]);
+        if (t === tab) {
+          btn.className = "rounded-md bg-slate-800 py-1.5 text-xs font-medium text-slate-100 shadow-sm transition";
+          panel.classList.remove("hidden");
+        } else {
+          btn.className = "rounded-md py-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition";
+          panel.classList.add("hidden");
+        }
+      }
+    }
+
+    function selectPhrase(idx) {
+      selectedPhraseIndex = idx;
+      const input = document.getElementById("ttsTextInput");
+      if (input) input.value = PRESET_CUES[idx];
+      for (let i = 0; i < 3; i++) {
+        const btn = document.getElementById(`phraseBtn${i}`);
+        if (!btn) continue;
+        const tag = btn.querySelector("div");
+        if (i === idx) {
+          btn.className = "phrase-btn rounded-lg border border-red-500/60 bg-red-950/25 px-3 py-2 text-left text-xs font-medium text-red-200 transition";
+          if (tag) tag.className = "mono text-[10px] text-red-400";
+        } else {
+          btn.className = "phrase-btn rounded-lg border border-slate-800 bg-slate-900/70 px-3 py-2 text-left text-xs font-medium text-slate-300 hover:border-slate-700 transition";
+          if (tag) tag.className = "mono text-[10px] text-slate-500";
+        }
+      }
+      preloadTtsToMp4Wrapper({ forceUseTts: true });
+      startTestRun();
+    }
+
+    function clearTypedText() {
+      const input = document.getElementById("ttsTextInput");
+      if (input) {
+        input.value = "";
+        input.focus();
+        schedulePreloadTtsToMp4();
+      }
+    }
+
+    function downloadCuesTxt() {
+      const raw = (document.getElementById("ttsTextInput")?.value || "").trim();
+      const content = raw || PRESET_CUES.join("\n");
+      downloadFile("cues.txt", content + "\n", "text/plain");
+    }
+
+    function createRectifierCurve() {
+      const n = 2049;
+      const curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / (n - 1) - 1;
+        const absX = Math.abs(x);
+        curve[i] = absX < 0.004 ? 0.0 : absX;
+      }
+      return curve;
+    }
+
+    function buildVocoderGraph(ctx, opts = {}) {
+      const carrierHz = opts.carrierHz ?? presetState.carrier_hz;
+      const clarity = opts.clarity ?? presetState.clarity;
+      const mode = opts.mode ?? monitorMode;
+      const collectAnalysers = Boolean(opts.collectAnalysers);
+
+      const modBus = ctx.createGain();
+      modBus.gain.value = 1.0;
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = "sawtooth";
+      osc1.frequency.value = carrierHz;
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = "sawtooth";
+      osc2.frequency.value = carrierHz * 1.0035;
+
+      const carrierMix = ctx.createGain();
+      const osc1Gain = ctx.createGain();
+      const osc2Gain = ctx.createGain();
+      osc1Gain.gain.value = 0.7;
+      osc2Gain.gain.value = 0.3;
+
+      osc1.connect(osc1Gain).connect(carrierMix);
+      osc2.connect(osc2Gain).connect(carrierMix);
+      osc1.start(0);
+      osc2.start(0);
+
+      const numBands = 16;
+      const fMin = 140.0;
+      const fMax = 4400.0;
+      const ratio = Math.pow(fMax / fMin, 1 / numBands);
+      const rectifierCurve = createRectifierCurve();
+
+      const vocoderSum = ctx.createGain();
+      vocoderSum.gain.value = 1.0;
+      const analysers = [];
+
+      for (let i = 0; i < numBands; i++) {
+        const lo = fMin * Math.pow(ratio, i);
+        const hi = lo * ratio;
+        const center = Math.sqrt(lo * hi);
+        const bw = hi - lo;
+        const q = Math.max(1.2, center / bw);
+
+        const modFilter = ctx.createBiquadFilter();
+        modFilter.type = "bandpass";
+        modFilter.frequency.value = center;
+        modFilter.Q.value = q;
+
+        const rectifier = ctx.createWaveShaper();
+        rectifier.curve = rectifierCurve;
+
+        const envLowpass = ctx.createBiquadFilter();
+        envLowpass.type = "lowpass";
+        envLowpass.frequency.value = 35.0;
+        envLowpass.Q.value = 0.707;
+
+        const envScale = ctx.createGain();
+        envScale.gain.value = 18.0;
+
+        const carFilter = ctx.createBiquadFilter();
+        carFilter.type = "bandpass";
+        carFilter.frequency.value = center;
+        carFilter.Q.value = q;
+
+        const bandVCA = ctx.createGain();
+        bandVCA.gain.value = 0.0;
+
+        modBus.connect(modFilter);
+        modFilter.connect(rectifier);
+        rectifier.connect(envLowpass);
+        envLowpass.connect(envScale);
+        envScale.connect(bandVCA.gain);
+
+        if (collectAnalysers) {
+          const analyser = ctx.createAnalyser();
+          analyser.fftSize = 64;
+          envLowpass.connect(analyser);
+          analysers.push(analyser);
+        }
+
+        carrierMix.connect(carFilter);
+        carFilter.connect(bandVCA);
+        bandVCA.connect(vocoderSum);
+      }
+
+      const consonantHP = ctx.createBiquadFilter();
+      consonantHP.type = "highpass";
+      consonantHP.frequency.value = 2200.0;
+      consonantHP.Q.value = 0.707;
+
+      const vocWet = ctx.createGain();
+      const conWet = ctx.createGain();
+      const dryGain = ctx.createGain();
+
+      if (mode === "vocoded") {
+        vocWet.gain.value = 1.0 - clarity;
+        conWet.gain.value = clarity * 1.35;
+        dryGain.gain.value = 0.0;
+      } else {
+        vocWet.gain.value = 0.0;
+        conWet.gain.value = 0.0;
+        dryGain.gain.value = 0.85;
+      }
+
+      const saturator = ctx.createWaveShaper();
+      const satCurve = new Float32Array(2048);
+      for (let i = 0; i < 2048; i++) {
+        const x = (i * 2) / 2047 - 1;
+        satCurve[i] = Math.tanh(x * 1.5);
+      }
+      saturator.curve = satCurve;
+
+      const outGain = ctx.createGain();
+      outGain.gain.value = 0.88;
+
+      vocoderSum.connect(vocWet);
+      modBus.connect(consonantHP).connect(conWet);
+      modBus.connect(dryGain);
+
+      vocWet.connect(saturator);
+      conWet.connect(saturator);
+      saturator.connect(outGain);
+      dryGain.connect(outGain);
+      outGain.connect(ctx.destination);
+
+      return {
+        modulatorBus: modBus,
+        vocodedWetGain: vocWet,
+        consonantWetGain: conWet,
+        dryMonitorGain: dryGain,
+        masterOutGain: outGain,
+        carrierOsc1: osc1,
+        carrierOsc2: osc2,
+        bandAnalysers: analysers
+      };
+    }
+
+    function ensureAudioEngine() {
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+      if (vocoderBuilt) return;
+
+      const graph = buildVocoderGraph(audioCtx, { collectAnalysers: true });
+      modulatorBus = graph.modulatorBus;
+      vocodedWetGain = graph.vocodedWetGain;
+      consonantWetGain = graph.consonantWetGain;
+      dryMonitorGain = graph.dryMonitorGain;
+      masterOutGain = graph.masterOutGain;
+      carrierOsc1 = graph.carrierOsc1;
+      carrierOsc2 = graph.carrierOsc2;
+      bandAnalysers = graph.bandAnalysers;
+
+      previewAnalyser = audioCtx.createAnalyser();
+      previewAnalyser.fftSize = 64;
+
+      vocoderBuilt = true;
+      updateMixNodes();
+    }
+
+    function synthesizeTimedSpeech(rawText, speed, pauseMs, targetCtx = null, padSec = 0.25) {
+      const text = (rawText || "By your command.").trim();
+      const lines = text
+        .split(/\r?\n/)
+        .map(ln => ln.trim())
+        .filter(ln => ln.length > 0 && !ln.startsWith("#"));
+
+      const cues = [];
+
+      if (typeof window.SamJs === "function" && lines.length > 0) {
+        const samFs = 22050;
+        const samSpeed = Math.max(55, Math.min(115, Math.round(72 / speed)));
+        const sam = new window.SamJs({
+          pitch: 74,
+          speed: samSpeed,
+          throat: 120,
+          mouth: 125
+        });
+
+        const pauseSamples = Math.floor(samFs * (pauseMs / 1000.0));
+        const lineGapSamples = Math.floor(samFs * ((pauseMs * 1.4) / 1000.0));
+        const leadSamples = Math.floor(samFs * 0.06);
+        const tailSamples = Math.floor(samFs * 0.14);
+
+        const parts = [new Float32Array(leadSamples)];
+        let totalLen = leadSamples;
+
+        for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+          const rawSegments = lines[lineIdx].split("|").map(s => s.trim()).filter(Boolean);
+          for (let segIdx = 0; segIdx < rawSegments.length; segIdx++) {
+            const displaySeg = rawSegments[segIdx];
+            const cleanSeg = sanitizeSpeechSegment(displaySeg);
+            if (!cleanSeg) continue;
+
+            let pcm = null;
+            try {
+              pcm = sam.buf32(cleanSeg);
+            } catch (err) {
+              console.warn("SamJs segment skipped:", cleanSeg, err);
+            }
+            if (pcm && pcm.length > 0) {
+              const cleanPcm = new Float32Array(pcm.length);
+              for (let k = 0; k < pcm.length; k++) {
+                cleanPcm[k] = Number.isFinite(pcm[k]) ? Math.max(-1, Math.min(1, pcm[k])) : 0;
+              }
+              const segStartSec = padSec + totalLen / samFs;
+              parts.push(cleanPcm);
+              totalLen += cleanPcm.length;
+              const segEndSec = padSec + totalLen / samFs;
+
+              cues.push({
+                index: cues.length + 1,
+                text: displaySeg,
+                startSec: segStartSec,
+                endSec: segEndSec
+              });
+
+              if (segIdx < rawSegments.length - 1 && pauseSamples > 0) {
+                parts.push(new Float32Array(pauseSamples));
+                totalLen += pauseSamples;
+              }
+            }
+          }
+          if (lineIdx < lines.length - 1 && lineGapSamples > 0) {
+            parts.push(new Float32Array(lineGapSamples));
+            totalLen += lineGapSamples;
+          }
+        }
+        parts.push(new Float32Array(tailSamples));
+        totalLen += tailSamples;
+
+        if (totalLen > leadSamples + tailSamples) {
+          const merged = new Float32Array(totalLen);
+          let offset = 0;
+          for (const chunk of parts) {
+            merged.set(chunk, offset);
+            offset += chunk.length;
+          }
+          const ctxRef = targetCtx || audioCtx;
+          const buf = ctxRef.createBuffer(1, merged.length, samFs);
+          buf.getChannelData(0).set(merged);
+          return { buffer: buf, cues };
+        }
+      }
+
+      // Offline fallback formant pulse if SamJs failed to load or input had no phonemes
+      const ctxRef = targetCtx || audioCtx;
+      const fs = ctxRef.sampleRate;
+      const fallbackDur = 1.2;
+      const fallbackLen = Math.floor(fs * fallbackDur);
+      const buf = ctxRef.createBuffer(1, fallbackLen, fs);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < fallbackLen; i++) {
+        const t = i / fs;
+        const env = Math.sin(Math.PI * (i / fallbackLen)) * (0.5 + 0.5 * Math.sin(2 * Math.PI * 3.5 * t));
+        ch[i] = (Math.sin(2 * Math.PI * 120 * t) * 0.6 + Math.sin(2 * Math.PI * 680 * t) * 0.3) * env * 0.65;
+      }
+
+      const fallbackSegments = text
+        .split(/\r?\n|\|/)
+        .map(s => s.trim())
+        .filter(Boolean);
+      const list = fallbackSegments.length > 0 ? fallbackSegments : ["By your command."];
+      const sliceDur = fallbackDur / list.length;
+      list.forEach((seg, idx) => {
+        cues.push({
+          index: idx + 1,
+          text: seg,
+          startSec: padSec + idx * sliceDur,
+          endSec: padSec + (idx + 1) * sliceDur
+        });
+      });
+
+      return { buffer: buf, cues };
+    }
+
+    function renderTextToSpeechBuffer(rawText, speed, pauseMs, targetCtx = null) {
+      return synthesizeTimedSpeech(rawText, speed, pauseMs, targetCtx, 0.25).buffer;
+    }
+
+    function distributeSubtitlesOverDuration(rawText, audioDurationSec, padSec = 0.25) {
+      const segments = (rawText || "")
+        .split(/\r?\n|\|/)
+        .map(s => s.trim())
+        .filter(s => s.length > 0 && !s.startsWith("#"));
+      if (segments.length === 0) return [];
+      const totalChars = segments.reduce((acc, s) => acc + Math.max(1, s.length), 0);
+      let cursor = padSec;
+      return segments.map((seg, idx) => {
+        const share = Math.max(1, seg.length) / totalChars;
+        const segDur = Math.max(0.25, audioDurationSec * share);
+        const startSec = cursor;
+        const endSec = Math.min(padSec + audioDurationSec, cursor + segDur);
+        cursor = endSec;
+        return {
+          index: idx + 1,
+          text: seg,
+          startSec,
+          endSec
+        };
+      });
+    }
+
+    function renderSubtitleCuesList() {
+      const container = document.getElementById("subtitleCuesPreview");
+      if (!container) return;
+
+      if (!subtitleCues || subtitleCues.length === 0) {
+        container.innerHTML = `<div class="rounded border border-slate-800/80 bg-slate-950/70 px-2.5 py-1.5 text-[11px] text-slate-500">No subtitle cues yet — type text in Section 1 above to auto-generate timed captions.</div>`;
+        return;
+      }
+
+      container.innerHTML = subtitleCues.map((cue, idx) => {
+        const tRange = `${cue.startSec.toFixed(2)}s → ${cue.endSec.toFixed(2)}s`;
+        const escaped = cue.text
+          .replace(/&/g, "&amp;")
+          .replace(/"/g, "&quot;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return `
+          <div class="flex items-center gap-2 rounded border border-slate-800/90 bg-slate-950/90 px-2.5 py-1.5">
+            <span class="mono shrink-0 rounded border border-red-500/30 bg-red-950/60 px-1.5 py-0.5 text-[10px] text-red-300">#${idx + 1} ${tRange}</span>
+            <input
+              type="text"
+              value="${escaped}"
+              oninput="updateSubtitleCueText(${idx}, this.value)"
+              class="min-w-0 flex-1 bg-transparent text-xs text-slate-100 focus:text-amber-200 focus:outline-none"
+              aria-label="Subtitle cue ${idx + 1}"
+            />
+          </div>
+        `;
+      }).join("");
+    }
+
+    function updateSubtitleCueText(idx, newText) {
+      if (subtitleCues[idx]) {
+        subtitleCues[idx].text = newText;
+      }
+    }
+
+    function schedulePreloadTtsToMp4() {
+      clearTimeout(preloadDebounceTimer);
+      preloadDebounceTimer = setTimeout(() => {
+        preloadTtsToMp4Wrapper({ scroll: false, toast: false });
+      }, 320);
+    }
+
+    async function preloadTtsToMp4Wrapper(opts = {}) {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) return null;
+      if (window._samEngineReady) await window._samEngineReady;
+
+      const rawInput = (document.getElementById("ttsTextInput")?.value || "").trim();
+      const lineText = rawInput || PRESET_CUES[selectedPhraseIndex];
+      const targetFs = 48000;
+      const padSec = 0.25;
+
+      const tempCtx = new OfflineCtx(1, targetFs, targetFs);
+      const { buffer: drySpeech, cues } = synthesizeTimedSpeech(
+        lineText,
+        presetState.speed,
+        presetState.pause_ms,
+        tempCtx,
+        padSec
+      );
+
+      const renderSamples = Math.ceil(drySpeech.duration * targetFs) + Math.floor(targetFs * 0.12);
+      const vocCtx = new OfflineCtx(1, renderSamples, targetFs);
+      const graph = buildVocoderGraph(vocCtx, {
+        carrierHz: presetState.carrier_hz,
+        clarity: presetState.clarity,
+        mode: monitorMode,
+        collectAnalysers: false
+      });
+      const srcNode = vocCtx.createBufferSource();
+      srcNode.buffer = drySpeech;
+      srcNode.connect(graph.modulatorBus);
+      srcNode.start(0);
+
+      const rendered = await vocCtx.startRendering();
+      const ch = rendered.getChannelData(0);
+      let peak = 1e-9;
+      for (let i = 0; i < ch.length; i++) {
+        const v = Number.isFinite(ch[i]) ? Math.abs(ch[i]) : 0;
+        if (v > peak) peak = v;
+      }
+      const scale = peak > 1e-6 ? 0.89 / peak : 0;
+      for (let i = 0; i < ch.length; i++) {
+        ch[i] = Number.isFinite(ch[i]) ? ch[i] * scale : 0;
+      }
+
+      const totalDur = Math.max(0.8, rendered.duration + padSec * 2);
+      const totalFrames = Math.ceil(totalDur * targetFs);
+      const stereoCtx = new OfflineCtx(2, totalFrames, targetFs);
+      const stereoSrc = stereoCtx.createBufferSource();
+      stereoSrc.buffer = rendered;
+      stereoSrc.connect(stereoCtx.destination);
+      stereoSrc.start(padSec);
+      const stereoBuffer = await stereoCtx.startRendering();
+
+      preloadedTtsPackage = {
+        stereoBuffer,
+        durationSec: totalDur,
+        cues,
+        sourceText: lineText
+      };
+
+      if (opts.forceUseTts) {
+        mp4AudioSourcePreference = "tts";
+      }
+
+      if (mp4AudioSourcePreference === "tts" || !uploadedAudioBuffer) {
+        mp4AudioSourcePreference = "tts";
+        subtitleCues = cues.map(c => ({ ...c }));
+        updatePreloadedMp4Badges(totalDur, subtitleCues.length);
+      } else if (uploadedAudioBuffer) {
+        subtitleCues = distributeSubtitlesOverDuration(lineText, uploadedAudioBuffer.duration, padSec);
+      }
+
+      renderSubtitleCuesList();
+
+      if (opts.scroll) {
+        document.getElementById("sectionMp4Wrapper")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+      if (opts.toast) {
+        showToast(`Preloaded ${totalDur.toFixed(2)}s vocoded audio + ${subtitleCues.length} subtitle cue${subtitleCues.length === 1 ? "" : "s"}`);
+      }
+      return preloadedTtsPackage;
+    }
+
+    function updatePreloadedMp4Badges(durationSec, cueCount) {
+      const lbl = document.getElementById("videoAudioLabel");
+      const sub = document.getElementById("videoAudioSub");
+      const badge = document.getElementById("videoAudioSourceBadge");
+      const clrBtn = document.getElementById("clearVideoAudioBtn");
+      const dz = document.getElementById("videoAudioDropzone");
+      if (lbl) lbl.textContent = `2. Preloaded TTS (${durationSec.toFixed(2)}s • ${cueCount} cue${cueCount === 1 ? "" : "s"})`;
+      if (sub) sub.textContent = `Vocoded ${presetState.carrier_hz.toFixed(0)}Hz audio + timed subtitles ready`;
+      if (badge) badge.textContent = `AUDIO: PRELOADED TTS (${durationSec.toFixed(1)}S)`;
+      if (clrBtn) clrBtn.classList.add("hidden");
+      if (dz) {
+        dz.classList.remove("border-slate-700", "bg-slate-900/60");
+        dz.classList.add("border-emerald-500/40", "bg-emerald-950/15");
+      }
+    }
+
+    function formatSrtTimestamp(sec) {
+      const clamped = Math.max(0, sec);
+      const hrs = Math.floor(clamped / 3600);
+      const mins = Math.floor((clamped % 3600) / 60);
+      const secs = Math.floor(clamped % 60);
+      const ms = Math.round((clamped - Math.floor(clamped)) * 1000);
+      const pad2 = n => String(n).padStart(2, "0");
+      const pad3 = n => String(n).padStart(3, "0");
+      return `${pad2(hrs)}:${pad2(mins)}:${pad2(secs)},${pad3(ms)}`;
+    }
+
+    function buildSrtContent() {
+      if (!subtitleCues || subtitleCues.length === 0) return "";
+      return subtitleCues
+        .map((cue, idx) => `${idx + 1}\n${formatSrtTimestamp(cue.startSec)} --> ${formatSrtTimestamp(cue.endSec)}\n${cue.text}\n`)
+        .join("\n");
+    }
+
+    function downloadSubtitlesSrt() {
+      const srt = buildSrtContent();
+      if (!srt) {
+        showToast("No subtitle cues available to export");
+        return;
+      }
+      downloadFile("cylon_subtitles.srt", srt, "application/x-subrip");
+    }
+
+    function encodeWav16Bit(samples, sampleRate) {
+      const numSamples = samples.length;
+      const dataBytes = numSamples * 2;
+      const buffer = new ArrayBuffer(44 + dataBytes);
+      const view = new DataView(buffer);
+
+      const writeStr = (offset, str) => {
+        for (let i = 0; i < str.length; i++) {
+          view.setUint8(offset + i, str.charCodeAt(i));
+        }
+      };
+
+      writeStr(0, "RIFF");
+      view.setUint32(4, 36 + dataBytes, true);
+      writeStr(8, "WAVE");
+      writeStr(12, "fmt ");
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, "data");
+      view.setUint32(40, dataBytes, true);
+
+      let offset = 44;
+      for (let i = 0; i < numSamples; i++, offset += 2) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      }
+
+      return new Blob([buffer], { type: "audio/wav" });
+    }
+
+    async function exportModifiedWav() {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) {
+        showToast("OfflineAudioContext unsupported in this browser");
+        return;
+      }
+      if (window._samEngineReady) await window._samEngineReady;
+
+      const targetFs = 24000;
+      let sourceBuffer = null;
+
+      if (currentSourceTab === "file") {
+        if (!uploadedAudioBuffer) {
+          showToast("Select a WAV or MP3 file first");
+          return;
+        }
+        sourceBuffer = uploadedAudioBuffer;
+      } else {
+        const lineText = (document.getElementById("ttsTextInput")?.value || "").trim() || PRESET_CUES[selectedPhraseIndex];
+        const tempCtx = new OfflineCtx(1, 24000, targetFs);
+        sourceBuffer = renderTextToSpeechBuffer(lineText, presetState.speed, presetState.pause_ms, tempCtx);
+      }
+
+      const totalSamples = Math.ceil(sourceBuffer.duration * targetFs) + Math.floor(targetFs * 0.12);
+      const offlineCtx = new OfflineCtx(1, totalSamples, targetFs);
+      const graph = buildVocoderGraph(offlineCtx, {
+        carrierHz: presetState.carrier_hz,
+        clarity: presetState.clarity,
+        mode: monitorMode,
+        collectAnalysers: false
+      });
+
+      const srcNode = offlineCtx.createBufferSource();
+      srcNode.buffer = sourceBuffer;
+      srcNode.connect(graph.modulatorBus);
+      srcNode.start(0);
+
+      showToast("Rendering Cylon WAV...");
+      const rendered = await offlineCtx.startRendering();
+      const raw = rendered.getChannelData(0);
+
+      let peak = 1e-9;
+      for (let i = 0; i < raw.length; i++) {
+        const v = Number.isFinite(raw[i]) ? Math.abs(raw[i]) : 0;
+        if (v > peak) peak = v;
+      }
+      const norm = new Float32Array(raw.length);
+      const scale = peak > 1e-6 ? 0.89 / peak : 0;
+      for (let i = 0; i < raw.length; i++) {
+        norm[i] = Number.isFinite(raw[i]) ? raw[i] * scale : 0;
+      }
+
+      const wavBlob = encodeWav16Bit(norm, targetFs);
+      triggerBlobDownload(wavBlob, "cylon_narration.wav");
+      showToast("Exported cylon_narration.wav");
+    }
+
+    function setPlaybackUiState(playing, badgeText = null) {
+      isPlaying = playing;
+      const badge = document.getElementById("audioStatusBadge");
+      const eye = document.getElementById("visorEye");
+      if (badge) {
+        badge.textContent = badgeText || (playing ? "ACTIVE // VOCODING" : "STANDBY");
+        badge.className = playing
+          ? "mono rounded-md border border-red-500/50 bg-red-950/50 px-2.5 py-1 text-xs text-red-300"
+          : "mono rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300";
+      }
+      if (eye) {
+        eye.classList.toggle("scanning", playing && isScanningRedEyeEnabled());
+      }
+    }
+
+    function stopPlayback() {
+      clearTimeout(playbackStopTimer);
+      playbackStopTimer = null;
+      previewSyncStartTime = null;
+      previewSyncDuration = 0;
+
+      if (activeBufferNode) {
+        try {
+          activeBufferNode.onended = null;
+          activeBufferNode.stop();
+          activeBufferNode.disconnect();
+        } catch (_) {}
+        activeBufferNode = null;
+      }
+
+      if (activeMicNode) {
+        try {
+          activeMicNode.disconnect();
+        } catch (_) {}
+        activeMicNode = null;
+      }
+
+      if (activeMicStream) {
+        activeMicStream.getTracks().forEach(t => t.stop());
+        activeMicStream = null;
+      }
+
+      setPlaybackUiState(false, "STANDBY");
+    }
+
+    async function startTestRun() {
+      stopPlayback();
+      if (window._samEngineReady) await window._samEngineReady;
+      ensureAudioEngine();
+      updateMixNodes();
+
+      const loop = document.getElementById("loopToggle")?.checked ?? false;
+
+      if (currentSourceTab === "mic") {
+        const errEl = document.getElementById("micErrorMsg");
+        try {
+          errEl.classList.add("hidden");
+          activeMicStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          activeMicNode = audioCtx.createMediaStreamSource(activeMicStream);
+          activeMicNode.connect(modulatorBus);
+          setPlaybackUiState(true, "LIVE MIC // ON");
+        } catch (err) {
+          errEl.textContent = "Microphone access denied or unavailable in this preview frame.";
+          errEl.classList.remove("hidden");
+          setPlaybackUiState(false, "MIC BLOCKED");
+        }
+        return;
+      }
+
+      let sourceBuf = null;
+      if (currentSourceTab === "file") {
+        if (!uploadedAudioBuffer) {
+          showToast("Select or drop a WAV/MP3 file first");
+          return;
+        }
+        sourceBuf = uploadedAudioBuffer;
+      } else {
+        const lineText = (document.getElementById("ttsTextInput")?.value || "").trim() || PRESET_CUES[selectedPhraseIndex];
+        sourceBuf = renderTextToSpeechBuffer(lineText, presetState.speed, presetState.pause_ms, audioCtx);
+        preloadTtsToMp4Wrapper({ forceUseTts: false });
+      }
+
+      const node = audioCtx.createBufferSource();
+      node.buffer = sourceBuf;
+      node.loop = loop;
+      node.connect(modulatorBus);
+      activeBufferNode = node;
+
+      node.onended = () => {
+        if (activeBufferNode === node && !loop) {
+          activeBufferNode = null;
+          setPlaybackUiState(false, "STANDBY");
+        }
+      };
+
+      node.start(0);
+      setPlaybackUiState(true, monitorMode === "vocoded" ? "VOCODING // LIVE" : "DRY MONITOR");
+    }
+
+    async function previewVideoWithAudio() {
+      stopPlayback();
+      if (window._samEngineReady) await window._samEngineReady;
+      ensureAudioEngine();
+
+      if (mp4AudioSourcePreference === "file" && uploadedAudioBuffer) {
+        const node = audioCtx.createBufferSource();
+        node.buffer = uploadedAudioBuffer;
+        node.connect(previewAnalyser);
+        previewAnalyser.connect(audioCtx.destination);
+        activeBufferNode = node;
+        previewSyncStartTime = performance.now() / 1000.0 - 0.25;
+        previewSyncDuration = uploadedAudioBuffer.duration + 0.5;
+        node.onended = () => {
+          if (activeBufferNode === node) {
+            activeBufferNode = null;
+            previewSyncStartTime = null;
+            setPlaybackUiState(false, "STANDBY");
+          }
+        };
+        node.start(0);
+        setPlaybackUiState(true, "PREVIEW // WAV+CAPTIONS");
+        return;
+      }
+
+      const pkg = preloadedTtsPackage || (await preloadTtsToMp4Wrapper({ forceUseTts: true }));
+      if (!pkg?.stereoBuffer) {
+        await startTestRun();
+        return;
+      }
+
+      const node = audioCtx.createBufferSource();
+      node.buffer = pkg.stereoBuffer;
+      node.connect(previewAnalyser);
+      previewAnalyser.connect(audioCtx.destination);
+      activeBufferNode = node;
+      previewSyncStartTime = performance.now() / 1000.0;
+      previewSyncDuration = pkg.durationSec;
+
+      node.onended = () => {
+        if (activeBufferNode === node) {
+          activeBufferNode = null;
+          previewSyncStartTime = null;
+          setPlaybackUiState(false, "STANDBY");
+        }
+      };
+      node.start(0);
+      setPlaybackUiState(true, "PREVIEW // TTS+CAPTIONS");
+    }
+
+    async function handleFileUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      ensureAudioEngine();
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        uploadedAudioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+        mp4AudioSourcePreference = "file";
+        document.getElementById("fileLabel").textContent = `Loaded: ${file.name} (${uploadedAudioBuffer.duration.toFixed(1)}s)`;
+        syncVideoAudioLabels(file.name, uploadedAudioBuffer.duration);
+        const rawInput = (document.getElementById("ttsTextInput")?.value || "").trim();
+        subtitleCues = distributeSubtitlesOverDuration(rawInput, uploadedAudioBuffer.duration, 0.25);
+        renderSubtitleCuesList();
+        showToast(`Loaded ${file.name}`);
+        startTestRun();
+      } catch (err) {
+        showToast("Could not decode audio file");
+      }
+    }
+
+    function syncVideoAudioLabels(filename, durationSec) {
+      const lbl = document.getElementById("videoAudioLabel");
+      const sub = document.getElementById("videoAudioSub");
+      const badge = document.getElementById("videoAudioSourceBadge");
+      const clrBtn = document.getElementById("clearVideoAudioBtn");
+      if (lbl) lbl.textContent = `2. Uploaded WAV: ${filename}`;
+      if (sub) sub.textContent = `Custom audio file (${durationSec.toFixed(2)}s)`;
+      if (badge) badge.textContent = `AUDIO: ${filename.toUpperCase()}`;
+      if (clrBtn) clrBtn.classList.remove("hidden");
+    }
+
+    function clearLoadedVideoAudio() {
+      uploadedAudioBuffer = null;
+      mp4AudioSourcePreference = "tts";
+      const inp = document.getElementById("videoAudioInput");
+      if (inp) inp.value = "";
+      preloadTtsToMp4Wrapper({ forceUseTts: true });
+      showToast("Switched MP4 wrapper back to Preloaded Typed TTS");
+    }
+
+    async function handleVideoAudioUpload(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await loadVideoAudioFile(file);
+    }
+
+    // =========================================================================
+    // 4B. SCANNING RED EYE, SUBTITLES & MP4 VIDEO WRAPPER ENGINE
+    // =========================================================================
+    const videoSettings = {
+      scanHz: 0.75,
+      eyeScale: 1.0
+    };
+
+    const SQUARE_VISOR_RECT = { x: 0.215, y: 0.515, w: 0.560, h: 0.140 };
+    const WIDE_VISOR_RECT = { x: 0.398, y: 0.388, w: 0.204, h: 0.082 };
+    let defaultVisorRect = { ...SQUARE_VISOR_RECT };
+    let visorRect = { ...SQUARE_VISOR_RECT };
+    let rawHelmetSource = null;
+    let cleanedHelmetCanvas = null;
+    let visorDragState = null;
+    let mp4ProgressHideTimer = null;
+    let lastMp4ObjectUrl = null;
+
+    function roundRectPath(ctx, x, y, w, h, r) {
+      if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(x, y, w, h, r);
+        return;
+      }
+      const rad = Math.min(r, w * 0.5, h * 0.5);
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function syncPreviewCanvasAspect(w, h) {
+      const previewCanvas = document.getElementById("videoPreviewCanvas");
+      if (!previewCanvas) return;
+      if (previewCanvas.width !== w || previewCanvas.height !== h) {
+        previewCanvas.width = w;
+        previewCanvas.height = h;
+      }
+      previewCanvas.style.aspectRatio = `${w} / ${h}`;
+    }
+
+    function isScanningRedEyeEnabled() {
+      return document.getElementById("scanningRedEyeToggle")?.checked ?? true;
+    }
+
+    function onToggleScanningRedEye() {
+      const enabled = isScanningRedEyeEnabled();
+      const slidersRow = document.getElementById("scanSlidersRow");
+      const speedSlider = document.getElementById("scanSpeedSlider");
+      const glowSlider = document.getElementById("eyeGlowSlider");
+      const eye = document.getElementById("visorEye");
+
+      if (slidersRow) {
+        slidersRow.classList.toggle("opacity-45", !enabled);
+        slidersRow.classList.toggle("pointer-events-none", !enabled);
+      }
+      if (speedSlider) speedSlider.disabled = !enabled;
+      if (glowSlider) glowSlider.disabled = !enabled;
+      if (eye) {
+        eye.classList.toggle("scanning", isPlaying && enabled);
+        eye.style.opacity = enabled ? "" : "0.12";
+      }
+
+      updateMp4CliCommand();
+      showToast(enabled ? "Scanning red eye enabled" : "Scanning red eye disabled");
+    }
+
+    function updateVideoParam(key, val) {
+      videoSettings[key] = val;
+      if (key === "scanHz") {
+        document.getElementById("scanSpeedVal").textContent = `${val.toFixed(2)} Hz`;
+      } else if (key === "eyeScale") {
+        document.getElementById("eyeGlowVal").textContent = `${val.toFixed(2)}x`;
+      }
+      updateMp4CliCommand();
+    }
+
+    function updateMp4CliCommand() {
+      const cliEl = document.getElementById("mp4CliCommand");
+      if (!cliEl) return;
+      const vStr = `${visorRect.x.toFixed(3)},${visorRect.y.toFixed(3)},${visorRect.w.toFixed(3)},${visorRect.h.toFixed(3)}`;
+      const burnSubs = document.getElementById("burnSubtitlesToggle")?.checked ?? true;
+      const srtFlag = burnSubs ? " --srt cylon_subtitles.srt" : "";
+      const eyeFlag = isScanningRedEyeEnabled() ? "" : " --no-scan-eye";
+      cliEl.textContent = `python make_cylon_mp4.py knight-mark.jpg cylon_narration.wav --visor ${vStr} --scan-hz ${videoSettings.scanHz.toFixed(2)} --eye-scale ${videoSettings.eyeScale.toFixed(2)}${srtFlag}${eyeFlag}`;
+    }
+
+    function resetVisorBox() {
+      visorRect = { ...defaultVisorRect };
+      rebuildCleanedHelmetCanvas();
+      showToast("Visor alignment reset");
+    }
+
+    function loadDemoHelmet() {
+      const c = document.createElement("canvas");
+      c.width = 768;
+      c.height = 768;
+      const ctx = c.getContext("2d");
+
+      const bg = ctx.createRadialGradient(384, 300, 40, 384, 384, 480);
+      bg.addColorStop(0, "#242c3a");
+      bg.addColorStop(0.55, "#11161f");
+      bg.addColorStop(1, "#06080c");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 768, 768);
+
+      const dome = ctx.createLinearGradient(160, 120, 608, 650);
+      dome.addColorStop(0, "#cbd5e1");
+      dome.addColorStop(0.32, "#64748b");
+      dome.addColorStop(0.55, "#94a3b8");
+      dome.addColorStop(0.82, "#334155");
+      dome.addColorStop(1, "#1e293b");
+
+      ctx.fillStyle = dome;
+      ctx.beginPath();
+      ctx.moveTo(384, 96);
+      ctx.bezierCurveTo(540, 96, 610, 220, 614, 370);
+      ctx.lineTo(628, 520);
+      ctx.lineTo(540, 680);
+      ctx.lineTo(384, 710);
+      ctx.lineTo(228, 680);
+      ctx.lineTo(140, 520);
+      ctx.lineTo(154, 370);
+      ctx.bezierCurveTo(158, 220, 228, 96, 384, 96);
+      ctx.closePath();
+      ctx.fill();
+
+      const crest = ctx.createLinearGradient(356, 96, 412, 390);
+      crest.addColorStop(0, "#f8fafc");
+      crest.addColorStop(0.5, "#94a3b8");
+      crest.addColorStop(1, "#475569");
+      ctx.fillStyle = crest;
+      ctx.beginPath();
+      ctx.moveTo(384, 88);
+      ctx.lineTo(418, 130);
+      ctx.lineTo(408, 360);
+      ctx.lineTo(360, 360);
+      ctx.lineTo(350, 130);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#1e293b";
+      ctx.beginPath();
+      ctx.moveTo(270, 550);
+      ctx.lineTo(498, 550);
+      ctx.lineTo(470, 665);
+      ctx.lineTo(298, 665);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 4;
+      for (let gx = 296; gx <= 472; gx += 22) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 562);
+        ctx.lineTo(gx, 654);
+        ctx.stroke();
+      }
+
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      roundRectPath(ctx, 148, 378, 472, 132, 22);
+      ctx.fill();
+
+      ctx.fillStyle = "#090b10";
+      ctx.beginPath();
+      roundRectPath(ctx, 166, 396, 436, 96, 16);
+      ctx.fill();
+
+      const eyeGlow = ctx.createRadialGradient(384, 444, 4, 384, 444, 62);
+      eyeGlow.addColorStop(0, "rgba(255, 240, 240, 1)");
+      eyeGlow.addColorStop(0.25, "rgba(239, 68, 68, 0.95)");
+      eyeGlow.addColorStop(1, "rgba(239, 68, 68, 0)");
+      ctx.fillStyle = eyeGlow;
+      ctx.beginPath();
+      ctx.arc(384, 444, 62, 0, Math.PI * 2);
+      ctx.fill();
+
+      const img = new Image();
+      img.onload = () => {
+        rawHelmetSource = img;
+        defaultVisorRect = { ...SQUARE_VISOR_RECT };
+        visorRect = { ...SQUARE_VISOR_RECT };
+        document.getElementById("videoImageLabel").textContent = "1. Image: demo-centurion.png";
+        const canvasEl = document.getElementById("videoPreviewCanvas");
+        if (canvasEl) {
+          canvasEl.classList.remove("cursor-pointer");
+          canvasEl.classList.add("cursor-crosshair");
+        }
+        const hintEl = document.getElementById("visorCanvasHint");
+        if (hintEl) {
+          hintEl.textContent = "Drag inside red box to move visor slit; drag corners to resize";
+        }
+        rebuildCleanedHelmetCanvas();
+        showToast("Loaded demo Cylon helmet");
+      };
+      img.src = c.toDataURL("image/png");
+    }
+
+    function drawEmptyHelmetPrompt(ctx, w, h, t) {
+      ctx.fillStyle = "#090c12";
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(51, 65, 85, 0.22)";
+      ctx.lineWidth = 1;
+      for (let x = 0; x < w; x += 32) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, h);
+        ctx.stroke();
+      }
+      for (let y = 0; y < h; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(w, y);
+        ctx.stroke();
+      }
+
+      const vx = w * 0.22;
+      const vy = h * 0.36;
+      const vw = w * 0.56;
+      const vh = h * 0.13;
+      ctx.fillStyle = "#040508";
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.45)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      roundRectPath(ctx, vx, vy, vw, vh, 10);
+      ctx.fill();
+      ctx.stroke();
+
+      if (isScanningRedEyeEnabled()) {
+        const u = Math.sin(2.0 * Math.PI * videoSettings.scanHz * t);
+        const ex = vx + vw * 0.5 + u * (vw * 0.37);
+        const ey = vy + vh * 0.5;
+        const glow = ctx.createRadialGradient(ex, ey, 2, ex, ey, vw * 0.14);
+        glow.addColorStop(0, "rgba(255, 240, 240, 0.95)");
+        glow.addColorStop(0.28, "rgba(239, 68, 68, 0.85)");
+        glow.addColorStop(1, "rgba(239, 68, 68, 0)");
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(ex, ey, vw * 0.14, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "600 15px Inter, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Click here, drop an image, or click 'Load Demo Helmet'", w * 0.5, vy - 24);
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "12px Inter, sans-serif";
+      ctx.fillText("Audio & timed subtitles are preloaded from your typed text below", w * 0.5, vy + vh + 26);
+    }
+
+    function rebuildCleanedHelmetCanvas() {
+      if (!rawHelmetSource) {
+        cleanedHelmetCanvas = null;
+        updateMp4CliCommand();
+        return;
+      }
+      const srcW = Math.max(16, rawHelmetSource.naturalWidth || rawHelmetSource.width);
+      const srcH = Math.max(16, rawHelmetSource.naturalHeight || rawHelmetSource.height);
+      const minDim = Math.max(1, Math.min(srcW, srcH));
+      const maxDim = Math.max(srcW, srcH);
+
+      let scale = 1.0;
+      if (minDim < 720) {
+        scale = 720 / minDim;
+      }
+      if (maxDim * scale > 1280) {
+        scale = 1280 / maxDim;
+      }
+      const estPixels = (srcW * scale) * (srcH * scale);
+      if (estPixels > 1280 * 1024) {
+        scale *= Math.sqrt((1280 * 1024) / estPixels);
+      }
+
+      const w = Math.max(32, Math.round((srcW * scale) / 16) * 16);
+      const h = Math.max(32, Math.round((srcH * scale) / 16) * 16);
+
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx = c.getContext("2d", { alpha: false });
+      ctx.fillStyle = "#07090d";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(rawHelmetSource, 0, 0, w, h);
+
+      const eraseEnabled = document.getElementById("eraseStaticEyeToggle")?.checked ?? true;
+      if (eraseEnabled) {
+        const x0 = Math.max(0, Math.floor(visorRect.x * w));
+        const y0 = Math.max(0, Math.floor(visorRect.y * h));
+        const rw = Math.max(4, Math.min(w - x0, Math.floor(visorRect.w * w)));
+        const rh = Math.max(4, Math.min(h - y0, Math.floor(visorRect.h * h)));
+
+        const imgData = ctx.getImageData(x0, y0, rw, rh);
+        const d = imgData.data;
+
+        const isStaticEyePixel = (r, g, b) => {
+          const maxGB = Math.max(g, b);
+          const isRedHalo = r > 42 && r > maxGB * 1.32;
+          const isBrightCore = r > 125 && g > 75 && b > 75 && r >= g && r >= b;
+          return isRedHalo || isBrightCore;
+        };
+
+        let sumR = 0, sumG = 0, sumB = 0, darkCount = 0;
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (!isStaticEyePixel(r, g, b) && r < 72 && g < 72 && b < 78) {
+            sumR += r;
+            sumG += g;
+            sumB += b;
+            darkCount++;
+          }
+        }
+        const fillR = darkCount > 0 ? Math.round(sumR / darkCount) : 16;
+        const fillG = darkCount > 0 ? Math.round(sumG / darkCount) : 18;
+        const fillB = darkCount > 0 ? Math.round(sumB / darkCount) : 24;
+
+        for (let i = 0; i < d.length; i += 4) {
+          const r = d[i], g = d[i + 1], b = d[i + 2];
+          if (isStaticEyePixel(r, g, b)) {
+            d[i] = fillR;
+            d[i + 1] = fillG;
+            d[i + 2] = fillB;
+          }
+        }
+        ctx.putImageData(imgData, x0, y0);
+      }
+
+      cleanedHelmetCanvas = c;
+      syncPreviewCanvasAspect(w, h);
+      updateMp4CliCommand();
+    }
+
+    function loadHelmetImageFile(file) {
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        rawHelmetSource = img;
+        const aspect = (img.naturalWidth || img.width) / Math.max(1, img.naturalHeight || img.height);
+        defaultVisorRect = aspect >= 1.35 ? { ...WIDE_VISOR_RECT } : { ...SQUARE_VISOR_RECT };
+        visorRect = { ...defaultVisorRect };
+
+        document.getElementById("videoImageLabel").textContent = `1. Image: ${file.name}`;
+        const canvasEl = document.getElementById("videoPreviewCanvas");
+        if (canvasEl) {
+          canvasEl.classList.remove("cursor-pointer");
+          canvasEl.classList.add("cursor-crosshair");
+        }
+        const hintEl = document.getElementById("visorCanvasHint");
+        if (hintEl) {
+          hintEl.textContent = "Drag inside red box to move visor slit; drag corners to resize";
+        }
+        rebuildCleanedHelmetCanvas();
+        URL.revokeObjectURL(url);
+        showToast(`Loaded your image: ${file.name}`);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast("Could not load image file");
+      };
+      img.src = url;
+    }
+
+    async function loadVideoAudioFile(file) {
+      if (!file) return;
+      ensureAudioEngine();
+      try {
+        const arrayBuf = await file.arrayBuffer();
+        uploadedAudioBuffer = await audioCtx.decodeAudioData(arrayBuf);
+        mp4AudioSourcePreference = "file";
+        document.getElementById("fileLabel").textContent = `Loaded: ${file.name} (${uploadedAudioBuffer.duration.toFixed(1)}s)`;
+        syncVideoAudioLabels(file.name, uploadedAudioBuffer.duration);
+        const rawInput = (document.getElementById("ttsTextInput")?.value || "").trim();
+        subtitleCues = distributeSubtitlesOverDuration(rawInput, uploadedAudioBuffer.duration, 0.25);
+        renderSubtitleCuesList();
+        showToast(`Loaded audio: ${file.name}`);
+      } catch (_) {
+        showToast("Could not decode audio file");
+      }
+    }
+
+    function handleVideoImageUpload(event) {
+      loadHelmetImageFile(event.target.files?.[0]);
+    }
+
+    async function handleVideoDrop(event, kind) {
+      event.preventDefault();
+      event.currentTarget?.classList?.remove("border-red-500", "bg-slate-900");
+      const files = Array.from(event.dataTransfer?.files || []);
+      for (const file of files) {
+        if (kind === "image" || (kind === "auto" && file.type.startsWith("image/"))) {
+          loadHelmetImageFile(file);
+        } else if (kind === "audio" || (kind === "auto" && (file.type.startsWith("audio/") || /\.(wav|mp3|ogg|m4a)$/i.test(file.name)))) {
+          await loadVideoAudioFile(file);
+        }
+      }
+    }
+
+    function initVisorCanvasInteraction() {
+      const canvas = document.getElementById("videoPreviewCanvas");
+      if (!canvas) return;
+
+      const getNormPos = (clientX, clientY) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+          nx: Math.max(0, Math.min(1, (clientX - rect.left) / rect.width)),
+          ny: Math.max(0, Math.min(1, (clientY - rect.top) / rect.height))
+        };
+      };
+
+      const onPointerDown = (clientX, clientY) => {
+        if (!rawHelmetSource) {
+          document.getElementById("videoImageInput")?.click();
+          return;
+        }
+        const { nx, ny } = getNormPos(clientX, clientY);
+        const padX = 0.025;
+        const padY = 0.035;
+        const nearLeft = Math.abs(nx - visorRect.x) < padX;
+        const nearRight = Math.abs(nx - (visorRect.x + visorRect.w)) < padX;
+        const nearTop = Math.abs(ny - visorRect.y) < padY;
+        const nearBottom = Math.abs(ny - (visorRect.y + visorRect.h)) < padY;
+
+        if ((nearLeft || nearRight) && (nearTop || nearBottom)) {
+          visorDragState = {
+            mode: "resize",
+            cornerX: nearLeft ? "left" : "right",
+            cornerY: nearTop ? "top" : "bottom",
+            startRect: { ...visorRect }
+          };
+        } else if (
+          nx >= visorRect.x &&
+          nx <= visorRect.x + visorRect.w &&
+          ny >= visorRect.y &&
+          ny <= visorRect.y + visorRect.h
+        ) {
+          visorDragState = {
+            mode: "move",
+            offsetX: nx - visorRect.x,
+            offsetY: ny - visorRect.y
+          };
+        }
+      };
+
+      const onPointerMove = (clientX, clientY) => {
+        if (!visorDragState) return;
+        const { nx, ny } = getNormPos(clientX, clientY);
+        if (visorDragState.mode === "move") {
+          visorRect.x = Math.max(0, Math.min(1 - visorRect.w, nx - visorDragState.offsetX));
+          visorRect.y = Math.max(0, Math.min(1 - visorRect.h, ny - visorDragState.offsetY));
+        } else if (visorDragState.mode === "resize") {
+          const sr = visorDragState.startRect;
+          let left = sr.x;
+          let right = sr.x + sr.w;
+          let top = sr.y;
+          let bottom = sr.y + sr.h;
+          if (visorDragState.cornerX === "left") left = Math.min(right - 0.04, nx);
+          if (visorDragState.cornerX === "right") right = Math.max(left + 0.04, nx);
+          if (visorDragState.cornerY === "top") top = Math.min(bottom - 0.02, ny);
+          if (visorDragState.cornerY === "bottom") bottom = Math.max(top + 0.02, ny);
+          visorRect = { x: left, y: top, w: right - left, h: bottom - top };
+        }
+        rebuildCleanedHelmetCanvas();
+      };
+
+      const onPointerUp = () => {
+        visorDragState = null;
+      };
+
+      canvas.addEventListener("mousedown", e => onPointerDown(e.clientX, e.clientY));
+      window.addEventListener("mousemove", e => onPointerMove(e.clientX, e.clientY));
+      window.addEventListener("mouseup", onPointerUp);
+
+      canvas.addEventListener("touchstart", e => {
+        if (e.touches.length === 1) {
+          e.preventDefault();
+          onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+      window.addEventListener("touchmove", e => {
+        if (visorDragState && e.touches.length === 1) {
+          onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      window.addEventListener("touchend", onPointerUp);
+    }
+
+    function wrapSubtitleLines(ctx, text, maxWidth) {
+      const words = text.split(/\s+/).filter(Boolean);
+      const lines = [];
+      let current = "";
+      for (const word of words) {
+        const candidate = current ? `${current} ${word}` : word;
+        if (ctx.measureText(candidate).width <= maxWidth || !current) {
+          current = candidate;
+        } else {
+          lines.push(current);
+          current = word;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function renderSubtitleOverlay(ctx, w, h, subtitleText) {
+      const clean = (subtitleText || "").trim();
+      if (!clean) return;
+
+      const style = document.getElementById("subtitleStyleSelect")?.value || "hud";
+      const fontSize = Math.max(15, Math.round(Math.min(w, h) * 0.036));
+      const lineHeight = Math.round(fontSize * 1.32);
+      const maxTextWidth = w * 0.84;
+
+      ctx.save();
+      ctx.font = `600 ${fontSize}px Inter, -apple-system, BlinkMacSystemFont, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+
+      const lines = wrapSubtitleLines(ctx, clean, maxTextWidth);
+      let longestLine = 0;
+      for (const ln of lines) {
+        longestLine = Math.max(longestLine, ctx.measureText(ln).width);
+      }
+
+      const padX = Math.round(fontSize * 0.72);
+      const padY = Math.round(fontSize * 0.44);
+      const boxW = Math.min(w - 24, longestLine + padX * 2);
+      const boxH = lines.length * lineHeight + padY * 2;
+      const boxX = (w - boxW) * 0.5;
+      const bottomMargin = Math.max(16, Math.round(h * 0.045));
+      const boxY = Math.max(12, h - bottomMargin - boxH);
+
+      if (style === "hud") {
+        ctx.fillStyle = "rgba(8, 11, 17, 0.84)";
+        ctx.strokeStyle = "rgba(239, 68, 68, 0.48)";
+        ctx.lineWidth = Math.max(1.5, w * 0.0022);
+        ctx.beginPath();
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, Math.max(8, fontSize * 0.35));
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        roundRectPath(ctx, boxX + 5, boxY + 6, 3.5, Math.max(8, boxH - 12), 2);
+        ctx.fill();
+      } else if (style === "broadcast") {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.85)";
+        ctx.beginPath();
+        roundRectPath(ctx, boxX, boxY, boxW, boxH, 4);
+        ctx.fill();
+      }
+
+      for (let i = 0; i < lines.length; i++) {
+        const ly = boxY + padY + lineHeight * (i + 0.5);
+        if (style === "minimal") {
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.92)";
+          ctx.lineWidth = Math.max(3, fontSize * 0.18);
+          ctx.strokeText(lines[i], w * 0.5, ly);
+        }
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillText(lines[i], w * 0.5, ly);
+      }
+
+      ctx.restore();
+    }
+
+    function getActiveSubtitleAtTime(tSec) {
+      const burnSubs = document.getElementById("burnSubtitlesToggle")?.checked ?? true;
+      if (!burnSubs || !subtitleCues || subtitleCues.length === 0) return "";
+      const match = subtitleCues.find(c => tSec >= c.startSec && tSec <= c.endSec);
+      return match ? match.text : "";
+    }
+
+    function renderCylonVideoFrame(ctx, w, h, t, rms = 0, showGuide = false, subtitleText = "") {
+      if (!rawHelmetSource || !cleanedHelmetCanvas) {
+        drawEmptyHelmetPrompt(ctx, w, h, t);
+        if (subtitleText) renderSubtitleOverlay(ctx, w, h, subtitleText);
+        return;
+      }
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(cleanedHelmetCanvas, 0, 0, w, h);
+
+      const vx = visorRect.x * w;
+      const vy = visorRect.y * h;
+      const vw = visorRect.w * w;
+      const vh = visorRect.h * h;
+
+      if (isScanningRedEyeEnabled()) {
+        const phase = 2.0 * Math.PI * videoSettings.scanHz * t;
+        const u = Math.sin(phase);
+        const vel = Math.cos(phase);
+        const ex = vx + vw * 0.5 + u * (vw * 0.37);
+        const ey = vy + vh * 0.52;
+
+        const audioBoost = 1.0 + Math.min(0.28, rms * 0.55);
+        const scale = videoSettings.eyeScale * audioBoost;
+        const rx = Math.max(8, vw * 0.14 * scale);
+        const ry = Math.max(4, vh * 0.36 * scale);
+
+        ctx.save();
+        ctx.beginPath();
+        roundRectPath(ctx, vx + vw * 0.03, vy + vh * 0.12, vw * 0.94, vh * 0.76, Math.max(4, vh * 0.25));
+        ctx.clip();
+
+        const tx = ex - vel * (vw * 0.11);
+        ctx.save();
+        ctx.translate(tx, ey);
+        ctx.scale(rx * 1.4, ry * 0.85);
+        const trailGrad = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
+        trailGrad.addColorStop(0, "rgba(239, 35, 35, 0.45)");
+        trailGrad.addColorStop(1, "rgba(239, 35, 35, 0)");
+        ctx.fillStyle = trailGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.scale(rx, ry);
+        const auraGrad = ctx.createRadialGradient(0, 0, 0.05, 0, 0, 1);
+        auraGrad.addColorStop(0, "rgba(255, 70, 55, 0.95)");
+        auraGrad.addColorStop(0.55, "rgba(220, 30, 30, 0.65)");
+        auraGrad.addColorStop(1, "rgba(220, 30, 30, 0)");
+        ctx.fillStyle = auraGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(ex, ey);
+        ctx.scale(Math.max(4, vw * 0.045 * scale), Math.max(2, vh * 0.14 * scale));
+        const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        coreGrad.addColorStop(0, "rgba(255, 250, 250, 1)");
+        coreGrad.addColorStop(0.65, "rgba(255, 190, 190, 0.9)");
+        coreGrad.addColorStop(1, "rgba(255, 80, 80, 0)");
+        ctx.fillStyle = coreGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+      }
+
+      if (showGuide) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(248, 113, 113, 0.85)";
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(vx, vy, vw, vh);
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#ef4444";
+        const corners = [
+          [vx, vy],
+          [vx + vw, vy],
+          [vx, vy + vh],
+          [vx + vw, vy + vh]
+        ];
+        for (const [hx, hy] of corners) {
+          ctx.fillRect(hx - 4, hy - 4, 8, 8);
+        }
+        ctx.restore();
+      }
+
+      if (subtitleText) {
+        renderSubtitleOverlay(ctx, w, h, subtitleText);
+      }
+    }
+
+    async function buildAudioBufferForMp4() {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (!OfflineCtx) {
+        throw new Error("OfflineAudioContext is not supported in this browser");
+      }
+      if (window._samEngineReady) await window._samEngineReady;
+
+      const targetFs = 48000;
+      const padSec = 0.25;
+
+      if (mp4AudioSourcePreference === "file" && uploadedAudioBuffer) {
+        const totalDur = Math.max(0.8, uploadedAudioBuffer.duration + padSec * 2);
+        const totalFrames = Math.ceil(totalDur * targetFs);
+        const stereoCtx = new OfflineCtx(2, totalFrames, targetFs);
+        const src = stereoCtx.createBufferSource();
+        src.buffer = uploadedAudioBuffer;
+        src.connect(stereoCtx.destination);
+        src.start(padSec);
+        return await stereoCtx.startRendering();
+      }
+
+      const pkg = preloadedTtsPackage || (await preloadTtsToMp4Wrapper({ forceUseTts: true }));
+      if (!pkg?.stereoBuffer) {
+        throw new Error("Could not synthesize preloaded TTS audio buffer");
+      }
+      return pkg.stereoBuffer;
+    }
+
+    function ensureWasmAacRegistered() {
+      const aacExt = window.MediabunnyAacEncoder || window.MediaBunnyAacEncoder;
+      if (aacExt?.registerAacEncoder && !window._aacEncoderRegistered) {
+        aacExt.registerAacEncoder();
+        window._aacEncoderRegistered = true;
+      }
+      return Boolean(window._aacEncoderRegistered);
+    }
+
+    async function refreshMp4EngineBadge() {
+      const badge = document.getElementById("mp4EngineStatus");
+      if (!badge) return;
+      if (!window.isSecureContext || typeof window.VideoEncoder !== "function") {
+        if (typeof window.MediaRecorder === "function") {
+          badge.textContent = "WEBCODECS OFF // REC FALLBACK";
+          badge.className = "mono rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] text-amber-300";
+        } else {
+          badge.textContent = !window.isSecureContext ? "WEBCODECS: HTTPS/LOCALHOST NEEDED" : "WEBCODECS: UNSUPPORTED";
+          badge.className = "mono rounded border border-red-500/40 bg-red-950/40 px-2 py-0.5 text-[10px] text-red-300";
+        }
+        return;
+      }
+      if (window._mediaBunnyReady) await window._mediaBunnyReady;
+      if (!window.Mediabunny) {
+        badge.textContent = "ENCODER: CDN BLOCKED";
+        badge.className = "mono rounded border border-red-500/40 bg-red-950/40 px-2 py-0.5 text-[10px] text-red-300";
+        return;
+      }
+      const { canEncodeVideo, QUALITY_HIGH } = window.Mediabunny;
+      const h264Ready = typeof canEncodeVideo === "function"
+        ? await canEncodeVideo("avc", {
+            width: 768,
+            height: 768,
+            bitrate: QUALITY_HIGH ?? 2_500_000
+          }).catch(() => false)
+        : true;
+      if (h264Ready) {
+        badge.textContent = "ENCODER: H.264 MP4 READY";
+        badge.className = "mono rounded border border-emerald-500/40 bg-emerald-950/40 px-2 py-0.5 text-[10px] text-emerald-300";
+      } else {
+        badge.textContent = "ENCODER: FALLBACK CODECS";
+        badge.className = "mono rounded border border-amber-500/40 bg-amber-950/40 px-2 py-0.5 text-[10px] text-amber-300";
+      }
+    }
+
+    async function resolveEncodePlans(mb, w, h, sampleRate) {
+      const { canEncodeVideo, canEncodeAudio, QUALITY_HIGH, QUALITY_MEDIUM } = mb;
+      const qHigh = QUALITY_HIGH ?? 2_500_000;
+      const qMed = QUALITY_MEDIUM ?? 1_500_000;
+
+      const aacNative = typeof canEncodeAudio === "function"
+        ? await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate, bitrate: 128_000 }).catch(() => false)
+        : false;
+      if (!aacNative) {
+        ensureWasmAacRegistered();
+      }
+      const aacAfterReg = aacNative || (
+        typeof canEncodeAudio === "function"
+          ? await canEncodeAudio("aac", { numberOfChannels: 2, sampleRate, bitrate: 128_000 }).catch(() => false)
+          : Boolean(window._aacEncoderRegistered)
+      );
+      const opusReady = typeof canEncodeAudio === "function"
+        ? await canEncodeAudio("opus", { numberOfChannels: 2, sampleRate, bitrate: 128_000 }).catch(() => false)
+        : true;
+
+      const mp4AudioCandidates = [];
+      if (aacAfterReg) mp4AudioCandidates.push({ codec: "aac", bitrate: 128_000 });
+      if (opusReady) mp4AudioCandidates.push({ codec: "opus", bitrate: 128_000 });
+      if (mp4AudioCandidates.length === 0) mp4AudioCandidates.push({ codec: "aac", bitrate: 128_000 });
+
+      const videoCandidates = [
+        {
+          label: "MP4 (H.264)",
+          ext: "mp4",
+          mime: "video/mp4",
+          formatType: "mp4",
+          videoConfig: {
+            codec: "avc",
+            bitrate: qHigh,
+            hardwareAcceleration: "no-preference",
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "MP4 (H.264 Software)",
+          ext: "mp4",
+          mime: "video/mp4",
+          formatType: "mp4",
+          videoConfig: {
+            codec: "avc",
+            bitrate: qHigh,
+            hardwareAcceleration: "prefer-software",
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "MP4 (H.264 Baseline L4.0)",
+          ext: "mp4",
+          mime: "video/mp4",
+          formatType: "mp4",
+          videoConfig: {
+            codec: "avc",
+            bitrate: qMed,
+            fullCodecString: "avc1.420028",
+            hardwareAcceleration: "prefer-software",
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "MP4 (H.264 Main L4.0)",
+          ext: "mp4",
+          mime: "video/mp4",
+          formatType: "mp4",
+          videoConfig: {
+            codec: "avc",
+            bitrate: qMed,
+            fullCodecString: "avc1.4d0028",
+            hardwareAcceleration: "no-preference",
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "MP4 (VP9)",
+          ext: "mp4",
+          mime: "video/mp4",
+          formatType: "mp4",
+          videoConfig: {
+            codec: "vp9",
+            bitrate: qHigh,
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "WebM (VP9)",
+          ext: "webm",
+          mime: "video/webm",
+          formatType: "webm",
+          videoConfig: {
+            codec: "vp9",
+            bitrate: qHigh,
+            keyFrameInterval: 1.0
+          }
+        },
+        {
+          label: "WebM (VP8)",
+          ext: "webm",
+          mime: "video/webm",
+          formatType: "webm",
+          videoConfig: {
+            codec: "vp8",
+            bitrate: qMed,
+            keyFrameInterval: 1.0
+          }
+        }
+      ];
+
+      const plans = [];
+      for (const vc of videoCandidates) {
+        if (typeof canEncodeVideo === "function") {
+          const ok = await canEncodeVideo(vc.videoConfig.codec, {
+            width: w,
+            height: h,
+            bitrate: vc.videoConfig.bitrate,
+            fullCodecString: vc.videoConfig.fullCodecString,
+            hardwareAcceleration: vc.videoConfig.hardwareAcceleration
+          }).catch(() => false);
+          if (!ok) continue;
+        }
+        const audioList = vc.formatType === "mp4"
+          ? mp4AudioCandidates
+          : [{ codec: "opus", bitrate: 128_000 }];
+        for (const ac of audioList) {
+          plans.push({
+            ...vc,
+            label: `${vc.label} + ${ac.codec.toUpperCase()}`,
+            audioConfig: ac
+          });
+        }
+      }
+
+      if (plans.length === 0) {
+        return videoCandidates.map(vc => ({
+          ...vc,
+          label: `${vc.label} + ${(vc.formatType === "mp4" ? mp4AudioCandidates[0].codec : "opus").toUpperCase()}`,
+          audioConfig: vc.formatType === "mp4" ? mp4AudioCandidates[0] : { codec: "opus", bitrate: 128_000 }
+        }));
+      }
+      return plans;
+    }
+
+    async function renderWithMediaRecorderFallback(renderCanvas, rCtx, w, h, audioBuf, progBar, progPct, progLbl) {
+      if (typeof window.MediaRecorder !== "function" || typeof renderCanvas.captureStream !== "function") {
+        throw new Error("MediaRecorder video fallback unsupported in this browser");
+      }
+      ensureAudioEngine();
+      const mimeCandidates = [
+        { mime: "video/mp4;codecs=avc1.42E01E,mp4a.40.2", ext: "mp4", label: "MP4 (MediaRecorder)" },
+        { mime: "video/mp4", ext: "mp4", label: "MP4 (MediaRecorder)" },
+        { mime: "video/webm;codecs=vp9,opus", ext: "webm", label: "WebM VP9 (MediaRecorder)" },
+        { mime: "video/webm;codecs=vp8,opus", ext: "webm", label: "WebM VP8 (MediaRecorder)" },
+        { mime: "video/webm", ext: "webm", label: "WebM (MediaRecorder)" }
+      ];
+      const chosen = mimeCandidates.find(c => MediaRecorder.isTypeSupported(c.mime));
+      if (!chosen) {
+        throw new Error("No supported MediaRecorder video MIME type found");
+      }
+
+      const fps = 30;
+      const ch0 = audioBuf.getChannelData(0);
+      const sampleRate = audioBuf.sampleRate;
+      const durationSec = audioBuf.duration;
+      const samplesPerFrame = Math.max(1, Math.floor(sampleRate / fps));
+
+      const streamDest = audioCtx.createMediaStreamDestination();
+      const audioSrc = audioCtx.createBufferSource();
+      audioSrc.buffer = audioBuf;
+      audioSrc.connect(streamDest);
+
+      renderCylonVideoFrame(rCtx, w, h, 0, 0, false, getActiveSubtitleAtTime(0));
+      const canvasStream = renderCanvas.captureStream(fps);
+      const combinedStream = new MediaStream([
+        ...canvasStream.getVideoTracks(),
+        ...streamDest.stream.getAudioTracks()
+      ]);
+
+      const chunks = [];
+      const recorder = new MediaRecorder(combinedStream, {
+        mimeType: chosen.mime,
+        videoBitsPerSecond: 2_500_000,
+        audioBitsPerSecond: 128_000
+      });
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+
+      progLbl.textContent = `Recording ${chosen.label} (${durationSec.toFixed(1)}s realtime)...`;
+      return await new Promise((resolve, reject) => {
+        let rafId = 0;
+        let stopped = false;
+
+        recorder.onerror = (ev) => {
+          stopped = true;
+          cancelAnimationFrame(rafId);
+          try { audioSrc.stop(); } catch (_) {}
+          reject(ev?.error || new Error("MediaRecorder encoding error"));
+        };
+
+        recorder.onstop = () => {
+          stopped = true;
+          cancelAnimationFrame(rafId);
+          canvasStream.getTracks().forEach(t => t.stop());
+          streamDest.stream.getTracks().forEach(t => t.stop());
+          const blob = new Blob(chunks, { type: chosen.mime.split(";")[0] });
+          if (blob.size === 0) {
+            reject(new Error("MediaRecorder produced an empty video file"));
+            return;
+          }
+          resolve({ blob, ext: chosen.ext, label: chosen.label });
+        };
+
+        const startPerf = performance.now();
+        const drawStep = () => {
+          if (stopped) return;
+          const elapsed = (performance.now() - startPerf) / 1000.0;
+          if (elapsed >= durationSec) {
+            renderCylonVideoFrame(rCtx, w, h, durationSec, 0, false, "");
+            if (recorder.state === "recording") recorder.stop();
+            return;
+          }
+          const s0 = Math.min(ch0.length - 1, Math.floor(elapsed * sampleRate));
+          const s1 = Math.min(ch0.length, s0 + samplesPerFrame);
+          let sumSq = 0;
+          for (let k = s0; k < s1; k++) sumSq += ch0[k] * ch0[k];
+          const rms = s1 > s0 ? Math.sqrt(sumSq / (s1 - s0)) : 0;
+
+          renderCylonVideoFrame(rCtx, w, h, elapsed, rms, false, getActiveSubtitleAtTime(elapsed));
+          const pct = Math.min(96, Math.round(12 + (elapsed / durationSec) * 84));
+          progBar.style.width = `${pct}%`;
+          progPct.textContent = `${pct}%`;
+          rafId = requestAnimationFrame(drawStep);
+        };
+
+        recorder.start(200);
+        audioSrc.start(0);
+        rafId = requestAnimationFrame(drawStep);
+      });
+    }
+
+    function showMp4Error(message) {
+      const box = document.getElementById("mp4ErrorBox");
+      if (!box) return;
+      box.innerHTML = message;
+      box.classList.remove("hidden");
+    }
+
+    function clearMp4Error() {
+      const box = document.getElementById("mp4ErrorBox");
+      if (box) {
+        box.classList.add("hidden");
+        box.textContent = "";
+      }
+    }
+
+    async function exportCylonMp4() {
+      clearMp4Error();
+
+      if (!rawHelmetSource || !cleanedHelmetCanvas) {
+        showToast("Select or drop your helmet image first (or click 'Load Demo Helmet')");
+        document.getElementById("videoImageInput")?.click();
+        return;
+      }
+
+      const btn = document.getElementById("exportMp4Btn");
+      const progWrap = document.getElementById("mp4ProgressWrap");
+      const progBar = document.getElementById("mp4ProgressBar");
+      const progPct = document.getElementById("mp4ProgressPct");
+      const progLbl = document.getElementById("mp4ProgressLabel");
+
+      clearTimeout(mp4ProgressHideTimer);
+      btn.disabled = true;
+      btn.classList.add("opacity-60", "cursor-not-allowed");
+      progWrap.classList.remove("hidden");
+      progBar.style.width = "5%";
+      progPct.textContent = "5%";
+      progLbl.textContent = "Initializing video & audio encoder...";
+
+      try {
+        const w = cleanedHelmetCanvas.width;
+        const h = cleanedHelmetCanvas.height;
+
+        const renderCanvas = document.createElement("canvas");
+        renderCanvas.width = w;
+        renderCanvas.height = h;
+        const rCtx = renderCanvas.getContext("2d", { alpha: false });
+
+        progLbl.textContent = "Preparing preloaded Stereo 48kHz audio...";
+        const audioBuf = await buildAudioBufferForMp4();
+        const ch0 = audioBuf.getChannelData(0);
+        const sampleRate = audioBuf.sampleRate;
+        const durationSec = audioBuf.duration;
+        const fps = 30;
+        const totalFrames = Math.ceil(durationSec * fps);
+
+        let outBlob = null;
+        let outExt = "mp4";
+        let outLabel = "MP4 (H.264 + AAC)";
+        let webCodecsErr = null;
+
+        if (window.isSecureContext && typeof window.VideoEncoder === "function") {
+          if (window._mediaBunnyReady) await window._mediaBunnyReady;
+
+          if (window.Mediabunny) {
+            const mb = window.Mediabunny;
+            const {
+              Output,
+              Mp4OutputFormat,
+              WebMOutputFormat,
+              BufferTarget,
+              CanvasSource,
+              AudioBufferSource
+            } = mb;
+
+            const plans = await resolveEncodePlans(mb, w, h, sampleRate);
+
+            const runMuxPass = async (plan) => {
+              const target = new BufferTarget();
+              const format =
+                plan.formatType === "webm" && typeof WebMOutputFormat === "function"
+                  ? new WebMOutputFormat()
+                  : new Mp4OutputFormat({ fastStart: "in-memory" });
+
+              const output = new Output({ format, target });
+
+              try {
+                const videoSource = new CanvasSource(renderCanvas, plan.videoConfig);
+                output.addVideoTrack(videoSource, { frameRate: fps });
+
+                const audioSource = new AudioBufferSource(plan.audioConfig);
+                output.addAudioTrack(audioSource);
+
+                await output.start();
+                await audioSource.add(audioBuf);
+                audioSource.close();
+
+                progLbl.textContent = `Rendering ${plan.label} (${w}x${h} @ ${fps}fps)...`;
+                const samplesPerFrame = Math.max(1, Math.floor(sampleRate / fps));
+
+                for (let f = 0; f < totalFrames; f++) {
+                  const t = f / fps;
+                  const s0 = Math.min(ch0.length - 1, Math.floor(t * sampleRate));
+                  const s1 = Math.min(ch0.length, s0 + samplesPerFrame);
+                  let sumSq = 0;
+                  for (let k = s0; k < s1; k++) {
+                    sumSq += ch0[k] * ch0[k];
+                  }
+                  const rms = s1 > s0 ? Math.sqrt(sumSq / (s1 - s0)) : 0;
+
+                  renderCylonVideoFrame(rCtx, w, h, t, rms, false, getActiveSubtitleAtTime(t));
+                  await videoSource.add(t, 1 / fps, f === 0 ? { keyFrame: true } : undefined);
+
+                  if (f % 4 === 0 || f === totalFrames - 1) {
+                    const pct = Math.min(96, Math.round(12 + ((f + 1) / totalFrames) * 84));
+                    progBar.style.width = `${pct}%`;
+                    progPct.textContent = `${pct}%`;
+                    await new Promise(r => setTimeout(r, 0));
+                  }
+                }
+
+                videoSource.close();
+                progLbl.textContent = `Finalizing ${plan.ext.toUpperCase()} container...`;
+                await output.finalize();
+
+                if (!target.buffer || target.buffer.byteLength === 0) {
+                  throw new Error("Muxer finalized with an empty output buffer");
+                }
+                return { buffer: target.buffer, plan };
+              } catch (err) {
+                try { await output.cancel(); } catch (_) {}
+                throw err;
+              }
+            };
+
+            for (const plan of plans) {
+              try {
+                const res = await runMuxPass(plan);
+                outBlob = new Blob([res.buffer], { type: res.plan.mime });
+                outExt = res.plan.ext;
+                outLabel = res.plan.label;
+                break;
+              } catch (err) {
+                webCodecsErr = err;
+                console.warn(`Encode plan failed (${plan.label}):`, err);
+              }
+            }
+          } else {
+            webCodecsErr = new Error("Mediabunny bundle did not load from CDN");
+          }
+        } else {
+          webCodecsErr = new Error(
+            !window.isSecureContext
+              ? "WebCodecs requires HTTPS or http://localhost"
+              : "WebCodecs VideoEncoder unavailable"
+          );
+        }
+
+        if (!outBlob) {
+          console.warn("Falling back to MediaRecorder:", webCodecsErr);
+          const recRes = await renderWithMediaRecorderFallback(
+            renderCanvas, rCtx, w, h, audioBuf, progBar, progPct, progLbl
+          );
+          outBlob = recRes.blob;
+          outExt = recRes.ext;
+          outLabel = recRes.label;
+        }
+
+        progBar.style.width = "100%";
+        progPct.textContent = "100%";
+        progLbl.textContent = `Complete! (${outLabel})`;
+
+        const outFilename = `cylon_visor.${outExt}`;
+        triggerBlobDownload(outBlob, outFilename);
+
+        const outCard = document.getElementById("mp4OutputCard");
+        const outVideo = document.getElementById("mp4OutputPreview");
+        const outMeta = document.getElementById("mp4OutputMeta");
+        const outLink = document.getElementById("mp4OutputDownloadLink");
+        if (outCard && outVideo && outMeta && outLink) {
+          if (lastMp4ObjectUrl) URL.revokeObjectURL(lastMp4ObjectUrl);
+          lastMp4ObjectUrl = URL.createObjectURL(outBlob);
+          outVideo.src = lastMp4ObjectUrl;
+          outLink.href = lastMp4ObjectUrl;
+          outLink.download = outFilename;
+          const kb = (outBlob.size / 1024).toFixed(1);
+          const burnSubs = document.getElementById("burnSubtitlesToggle")?.checked ?? true;
+          const subTag = burnSubs && subtitleCues.length > 0 ? ` • ${subtitleCues.length} SUBS` : "";
+          outMeta.textContent = `RENDERED: ${outFilename} • ${outLabel} • ${w}x${h} • ${durationSec.toFixed(2)}s${subTag} • ${kb} KB`;
+          outCard.classList.remove("hidden");
+        }
+
+        showToast(`Exported ${outFilename}`);
+      } catch (err) {
+        console.error("MP4 export failed:", err);
+        const detail = err?.message || "Unknown encoding error";
+        showMp4Error(
+          `<strong>Render failed:</strong> ${detail}<br><span class="text-red-300/80">Tip: Open via <code>http://localhost</code> (not <code>file://</code>) in Chrome/Edge/Safari, or use the <code>make_cylon_mp4.py</code> command below with local Python + FFmpeg.</span>`
+        );
+        showToast(`MP4 export error: ${detail}`);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove("opacity-60", "cursor-not-allowed");
+        mp4ProgressHideTimer = setTimeout(() => {
+          progWrap.classList.add("hidden");
+          progBar.style.width = "0%";
+        }, 2000);
+      }
+    }
+
+    // =========================================================================
+    // 5. LIVE VISUALIZER LOOP & EXPORT / CLIPBOARD HELPERS
+    // =========================================================================
+    function startVisualizerLoop() {
+      const specCanvas = document.getElementById("spectrumCanvas");
+      const specCtx = specCanvas ? specCanvas.getContext("2d") : null;
+      const vidCanvas = document.getElementById("videoPreviewCanvas");
+      const vidCtx = vidCanvas ? vidCanvas.getContext("2d") : null;
+      const fftBinData = new Uint8Array(32);
+
+      const tick = (nowMs) => {
+        const t = nowMs / 1000.0;
+
+        if (specCtx && specCanvas) {
+          const sw = specCanvas.width;
+          const sh = specCanvas.height;
+          specCtx.fillStyle = "#080a0e";
+          specCtx.fillRect(0, 0, sw, sh);
+
+          const numBars = 16;
+          const gap = 6;
+          const barW = (sw - gap * (numBars + 1)) / numBars;
+
+          for (let i = 0; i < numBars; i++) {
+            let level = 0.04;
+            if (isPlaying && bandAnalysers[i]) {
+              bandAnalysers[i].getByteTimeDomainData(fftBinData);
+              let peak = 0;
+              for (let j = 0; j < fftBinData.length; j++) {
+                const v = Math.abs((fftBinData[j] - 128) / 128);
+                if (v > peak) peak = v;
+              }
+              level = Math.max(0.05, Math.min(1.0, peak * 2.4));
+            }
+            const barH = Math.max(4, level * (sh - 16));
+            const bx = gap + i * (barW + gap);
+            const by = sh - barH - 6;
+
+            const grad = specCtx.createLinearGradient(0, by, 0, sh - 6);
+            grad.addColorStop(0, isPlaying ? "#f87171" : "#334155");
+            grad.addColorStop(1, isPlaying ? "#991b1b" : "#1e293b");
+            specCtx.fillStyle = grad;
+            specCtx.beginPath();
+            roundRectPath(specCtx, bx, by, barW, barH, 3);
+            specCtx.fill();
+          }
+        }
+
+        if (vidCtx && vidCanvas) {
+          const showGuide = document.getElementById("showVisorGuideToggle")?.checked ?? true;
+          let liveRms = 0;
+          const analyserSource = isPlaying
+            ? (bandAnalysers[2] || previewAnalyser)
+            : null;
+          if (analyserSource) {
+            analyserSource.getByteTimeDomainData(fftBinData);
+            let sum = 0;
+            for (let j = 0; j < fftBinData.length; j++) {
+              const v = (fftBinData[j] - 128) / 128;
+              sum += v * v;
+            }
+            liveRms = Math.sqrt(sum / fftBinData.length) * 2.0;
+          }
+
+          let previewSubtitle = "";
+          const burnSubs = document.getElementById("burnSubtitlesToggle")?.checked ?? true;
+          if (burnSubs && subtitleCues.length > 0) {
+            if (previewSyncStartTime !== null) {
+              const elapsedSync = Math.max(0, t - previewSyncStartTime);
+              previewSubtitle = getActiveSubtitleAtTime(elapsedSync);
+            } else {
+              const cycleDur = Math.max(2.0, (preloadedTtsPackage?.durationSec || (subtitleCues[subtitleCues.length - 1].endSec + 0.35)));
+              const loopT = t % cycleDur;
+              previewSubtitle = getActiveSubtitleAtTime(loopT);
+            }
+          }
+
+          renderCylonVideoFrame(vidCtx, vidCanvas.width, vidCanvas.height, t, liveRms, showGuide, previewSubtitle);
+        }
+
+        requestAnimationFrame(tick);
+      };
+
+      requestAnimationFrame(tick);
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function downloadFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      triggerBlobDownload(blob, filename);
+      showToast(`Downloaded ${filename}`);
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast("Copied to clipboard"),
+          () => fallbackCopyText(text)
+        );
+        return;
+      }
+      fallbackCopyText(text);
+    }
+
+    function fallbackCopyText(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast("Copied to clipboard");
+      } catch (_) {
+        showToast("Copy failed");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function copyPresetJson() {
+      copyText(JSON.stringify(presetState, null, 2) + "\n");
+    }
+
+    function downloadPresetJson() {
+      downloadFile("cylon_preset.json", JSON.stringify(presetState, null, 2) + "\n", "application/json");
+    }
+
+    function copyPythonScript() {
+      copyText(activeScriptTab === "tts" ? PYTHON_SCRIPT_SOURCE : MAKE_MP4_PYTHON_SOURCE);
+    }
+
+    function downloadPythonScript() {
+      if (activeScriptTab === "tts") {
+        downloadFile("cylon_tts.py", PYTHON_SCRIPT_SOURCE, "text/x-python");
+      } else {
+        downloadFile("make_cylon_mp4.py", MAKE_MP4_PYTHON_SOURCE, "text/x-python");
+      }
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      const textEl = document.getElementById("toastText");
+      if (!toast || !textEl) return;
+      textEl.textContent = msg;
+      toast.classList.remove("hidden");
+      toast.classList.add("flex");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("hidden");
+        toast.classList.remove("flex");
+      }, 2600);
+    }
+
+    async function initWorkbench() {
+      // Seed initial subtitle cues immediately so the UI renders populated on frame 1
+      const initialText = (document.getElementById("ttsTextInput")?.value || "").trim() || PRESET_CUES[0];
+      subtitleCues = distributeSubtitlesOverDuration(initialText, 3.2, 0.25);
+      renderSubtitleCuesList();
+
+      refreshCodeViews();
+      initVisorCanvasInteraction();
+      updateMp4CliCommand();
+      startVisualizerLoop();
+      refreshMp4EngineBadge();
+      await preloadTtsToMp4Wrapper({ forceUseTts: true });
+    }
+
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", initWorkbench, { once: true });
+    } else {
+      initWorkbench();
+    }
+  </script>
+</body>
+</html>
