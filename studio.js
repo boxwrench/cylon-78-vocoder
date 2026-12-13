@@ -3,7 +3,7 @@ const bank = [
   ['Centurion','Cylons · Battlestar Galactica (1978)','Classic sawtooth vocoder',80,.25,.86,350],
   ['Imperious Leader','Battlestar Galactica (1978)','Low, deliberate carrier',70,.22,.81,420],
   ['Heavy Buzz','Cylons · Battlestar Galactica (1978)','Bright, dense buzz',88,.16,.88,300],
-  ['Exterminator','Daleks · Doctor Who','Raised pitch, nasal whine and ring modulation',74,.12,.97,250],
+  ['Exterminator','Daleks · Doctor Who','Raised pitch, nasal whine and ring modulation',66,.60,.97,250],
   ['The Collective','The Borg · Star Trek','Seven voices · flat delivery, close unison, subtle stereo',78,.10,.89,350],
   ['Cyber Legion','Cybermen · Doctor Who','Metallic pulse and narrow radio resonance',94,.18,.94,325],
   ['Signal Commander','Soundwave · Transformers','Square wave and a perfect fifth',86,.15,.93,300],
@@ -152,7 +152,7 @@ function colorVoice(ctx, input, robot, output, hz, effect=effectSettings) {
   } else robot.connect(output);
 }
 
-function chooseVoice(index, values=bank[index].slice(3), effect=[1.25,1350]) {
+function chooseVoice(index, values=bank[index].slice(3), effect=index===3 ? [1.6,1150] : [1.25,1350]) {
   resetLab();
   effectSettings = effect;
   stopPlayback();
@@ -206,7 +206,7 @@ function setupStudio() {
   }
   saved.onchange = ()=>{
     const p = library[saved.value];
-    if (p) chooseVoice(p.id,p.values,p.effect);
+    if (p) chooseVoice(p.id,p.values,p.effect ?? [1.25,1350]);
   };
   el('storeVoice').onclick = ()=>{
     const name = prompt('Save on this browser as',bank[voiceIndex][0])?.trim();

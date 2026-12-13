@@ -110,8 +110,8 @@ function showMatches(ref,base,top,speed,pause) {
   select(top[0]);
 }
 el('dalekFit').onclick=()=>{
-  chooseVoice(3,[66,.6,.97,250],[1.6,1150]);
-  el('labStatus').textContent='33 Hz ring · 60% clarity · 1.6× pitch · 1150 Hz resonance. Select Exterminator again to restore defaults.';
+  chooseVoice(3,[74,.12,.97,250],[1.25,1350]);
+  el('labStatus').textContent='Classic · 37 Hz ring · 12% clarity · 1.25× pitch · 1350 Hz resonance. Select Exterminator again for the refined voice.';
 };
 el('refClip').onchange=resetLab;
 el('stopRef').onclick=()=>el('matchRef').disabled?resetLab():stopLabAudio();

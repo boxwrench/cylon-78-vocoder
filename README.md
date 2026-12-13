@@ -21,7 +21,7 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | Preset | Inspiration | Processing |
 | --- | --- | --- |
 | Centurion, Imperious Leader, Heavy Buzz | The Cylons of *Battlestar Galactica* (1978) | Original three sawtooth vocoder settings |
-| Exterminator | The Daleks in *Doctor Who* | Pitch raised by 25%, nasal resonance and ring modulation |
+| Exterminator | The Daleks in *Doctor Who* | Pitch raised by 60%, nasal resonance and ring modulation |
 | The Collective | The Borg in *Star Trek* | Seven flat, individually synthesized voices in close unison, with gentle saturation and stereo spread |
 | Cyber Legion | Cybermen in *Doctor Who* | Triangle ring modulation, radio resonance and vocoder |
 | Signal Commander | Soundwave in *Transformers* | A second oscillator tuned a fifth above the first |
@@ -49,7 +49,7 @@ GIFs play without the helmet scanner. Subtitles still work. The browser samples 
 
 ## Reference Lab
 
-With Exterminator selected, **Try two-clip tuning** loads a 33 Hz ring, 60% clarity, 1.6× pitch and 1150 Hz resonance. Click Exterminator again to restore its defaults.
+Exterminator defaults to a 33 Hz ring, 60% clarity, 1.6× pitch and 1150 Hz resonance. Choose **Exterminator Classic** in Reference Lab for the original sound. Select Exterminator again to restore the refined voice.
 
 Select a voice, then type the same words as the reference or load a recording of yourself saying them in the file tab. Open **Reference Lab** under the voice bank and select a short, clean reference clip. WAV and MP3 are good choices. Video works only when the browser can decode its audio. Processing stays local.
 
