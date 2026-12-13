@@ -236,6 +236,7 @@
       border-radius: 4px;
     }
   </style>
+<link rel="stylesheet" href="studio.css">
 </head>
 <body class="min-h-screen antialiased selection:bg-red-500/30 selection:text-red-200">
 
@@ -257,10 +258,10 @@
           </div>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="truncate text-base font-bold tracking-tight text-slate-100 sm:text-lg">CYLON-78 // VOCODER & TTS WORKBENCH</h1>
-              <span class="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-400">16-Band DSP</span>
+              <h1 class="truncate text-base font-bold tracking-tight text-slate-100 sm:text-lg">CYLON-78 // SYNTHETIC VOICE LAB</h1>
+              <span class="shrink-0 rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-red-400">V2</span>
             </div>
-            <p class="truncate text-xs text-slate-400">Live browser audition of the sawtooth vocoder + preloaded MP4 & subtitle generator</p>
+            <p class="truncate text-xs text-slate-400">Voice synthesis · Live effects · WAV & MP4</p>
           </div>
         </div>
 
@@ -287,13 +288,13 @@
         <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">1. Modulator Source & Live Test Run</h2>
-              <p class="text-xs text-slate-400">Audition the 16-band sawtooth channel vocoder & auto-preload Section 3</p>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Input & playback</h2>
+              <p class="text-xs text-slate-400">Choose a voice, then play a sample or enter your own text.</p>
             </div>
             <!-- Audition Mode Toggle -->
             <div class="inline-flex rounded-lg border border-slate-700/80 bg-slate-900 p-0.5 text-xs">
-              <button id="modeVocodedBtn" onclick="setMonitorMode('vocoded')" class="rounded-md bg-red-600 px-2.5 py-1 font-medium text-white shadow transition">Cylon Vocoded</button>
-              <button id="modeDryBtn" onclick="setMonitorMode('dry')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">Dry Modulator</button>
+              <button id="modeVocodedBtn" onclick="setMonitorMode('vocoded')" class="rounded-md bg-red-600 px-2.5 py-1 font-medium text-white shadow transition">Processed</button>
+              <button id="modeDryBtn" onclick="setMonitorMode('dry')" class="rounded-md px-2.5 py-1 font-medium text-slate-400 hover:text-slate-200 transition">Original</button>
             </div>
           </div>
 
@@ -370,7 +371,7 @@
               </button>
             </div>
             <p class="text-[11px] text-slate-500">
-              Press <span class="mono text-slate-300">Ctrl+Enter</span> to audition live. Every change automatically updates the preloaded audio & timed subtitles in Section 3 below.
+              Press <span class="mono text-slate-300">Ctrl+Enter</span> to audition live. Every change automatically updates the preloaded audio & timed subtitles in the video panel.
             </p>
           </div>
 
@@ -434,25 +435,22 @@
           </div>
         </div>
 
-        <!-- 2. DSP & Preset Tuning Sliders -->
-        <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">2. Tune Preset Parameters</h2>
-              <p class="text-xs text-slate-400">Adjustments update the live vocoder, preloaded MP4 audio, and <span class="mono text-slate-300">cylon_preset.json</span></p>
-            </div>
-            <div class="flex flex-wrap gap-1.5">
-              <button onclick="applyQuickPreset(80.0, 0.25, 0.86, 350)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Centurion (80Hz)</button>
-              <button onclick="applyQuickPreset(70.0, 0.22, 0.81, 420)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Imperious Leader (70Hz)</button>
-              <button onclick="applyQuickPreset(88.0, 0.16, 0.88, 300)" class="rounded border border-slate-700 bg-slate-800/90 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-red-500/50 transition">Heavy Buzz (88Hz)</button>
-            </div>
-          </div>
-
+<div id="bank">
+<h2>VOICE BANK &nbsp; / &nbsp; 08</h2>
+<div id="voices"></div>
+<div id="readout" aria-live="polite"><div id="sound">Classic sawtooth vocoder</div><div id="credit">Inspired by Cylons · Battlestar Galactica (1978)</div></div>
+<div id="memory"><select id="saved" aria-label="Saved presets"></select><button id="storeVoice">Save</button><button id="deleteVoice">Delete</button></div>
+<h2>SOUNDBOARD</h2><div id="pads"></div>
+<button id="editPads">Edit pads</button> <small>Playing a pad replaces the text.</small>
+<p class="mt-4"><small>Unofficial fan project. Original audio effects inspired by science fiction. No affiliation with or endorsement by the creators or rights holders.</small></p>
+</div>
+<div id="tuning" class="rounded-xl p-5">
+<h2 class="mb-4 text-sm font-semibold tracking-wider">VOICE TUNING</h2>
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <!-- Carrier Pitch -->
             <div class="rounded-lg border border-slate-800/90 bg-slate-900/50 p-3.5">
               <div class="mb-1.5 flex items-center justify-between">
-                <label for="carrierSlider" class="text-xs font-medium text-slate-300">carrier_hz (Sawtooth Pitch)</label>
+                <label for="carrierSlider" class="text-xs font-medium text-slate-300">Carrier pitch</label>
                 <span id="carrierVal" class="mono text-xs font-semibold text-red-400">80.0 Hz</span>
               </div>
               <input id="carrierSlider" type="range" min="65" max="110" step="0.5" value="80.0" class="w-full" oninput="updateParam('carrier_hz', parseFloat(this.value))" />
@@ -497,7 +495,7 @@
                 <label for="pauseSlider" class="text-xs font-medium text-slate-300">pause_ms ("|" Split Silence)</label>
                 <span id="pauseVal" class="mono text-xs font-semibold text-amber-400">350 ms</span>
               </div>
-              <input id="pauseSlider" type="range" min="100" max="800" step="25" value="350" class="w-full" oninput="updateParam('pause_ms', parseInt(this.value, 10))" />
+              <input id="pauseSlider" type="range" min="100" max="800" step="5" value="350" class="w-full" oninput="updateParam('pause_ms', parseInt(this.value, 10))" />
               <div class="mt-1 flex justify-between text-[10px] text-slate-500">
                 <span>100 ms</span>
                 <span>350 ms</span>
@@ -511,7 +509,7 @@
         <div id="sectionMp4Wrapper" class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">3. Wrap .WAV as .MP4 with Scanning Red Eye & Subtitles</h2>
+              <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Wrap .WAV as .MP4 with Scanning Red Eye & Subtitles</h2>
               <p class="text-xs text-slate-400">Preloaded from your typed text & timed cues (or drop a custom .WAV)</p>
             </div>
             <div class="flex items-center gap-2">
@@ -695,7 +693,7 @@
 
         <!-- Checklist Card -->
         <div class="rounded-xl border border-slate-800 bg-[#11151c] p-5 shadow-lg">
-          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">4. Complete Local Setup Checklist</h2>
+          <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-200">Complete Local Setup Checklist</h2>
           <p class="mt-0.5 text-xs text-slate-400">Everything required for 100% offline, deterministic generation on Linux/macOS/Windows:</p>
 
           <div class="mt-3 space-y-2 text-xs">
@@ -760,8 +758,10 @@
 
   <script>
     // =========================================================================
-    // 1. STATE & PRESET SYNCHRONIZATION
-    // =========================================================================
+  </script>
+  <!-- Voice bank and audio effects -->
+  <script src="studio.js"></script>
+  <script>
     const presetState = {
       voice: "am_adam",
       seed: 42,
@@ -1147,12 +1147,14 @@ if __name__ == "__main__":
     }
 
     function updateParam(key, val) {
+      preloadedTtsPackage = null;
       presetState[key] = val;
       if (key === "carrier_hz") {
         document.getElementById("carrierVal").textContent = `${val.toFixed(1)} Hz`;
         if (carrierOsc1 && audioCtx) {
           carrierOsc1.frequency.setTargetAtTime(val, audioCtx.currentTime, 0.02);
-          carrierOsc2.frequency.setTargetAtTime(val * 1.0035, audioCtx.currentTime, 0.02);
+          ringOsc?.frequency.setTargetAtTime(val / 2, audioCtx.currentTime, 0.02);
+          carrierOsc2.frequency.setTargetAtTime(val * (voiceIndex === 6 ? 1.5 : 1.0035), audioCtx.currentTime, 0.02);
         }
       } else if (key === "clarity") {
         document.getElementById("clarityVal").textContent = val.toFixed(2);
@@ -1241,6 +1243,7 @@ if __name__ == "__main__":
     }
 
     function setMonitorMode(mode) {
+      preloadedTtsPackage = null;
       monitorMode = mode;
       const vocBtn = document.getElementById("modeVocodedBtn");
       const dryBtn = document.getElementById("modeDryBtn");
@@ -1338,8 +1341,8 @@ if __name__ == "__main__":
       osc1.frequency.value = carrierHz;
 
       const osc2 = ctx.createOscillator();
-      osc2.type = "sawtooth";
-      osc2.frequency.value = carrierHz * 1.0035;
+      osc2.type = voiceIndex === 6 ? "square" : "sawtooth";
+      osc2.frequency.value = carrierHz * (voiceIndex === 6 ? 1.5 : 1.0035);
 
       const carrierMix = ctx.createGain();
       const osc1Gain = ctx.createGain();
@@ -1441,7 +1444,7 @@ if __name__ == "__main__":
       const outGain = ctx.createGain();
       outGain.gain.value = 0.88;
 
-      vocoderSum.connect(vocWet);
+      colorVoice(ctx, modBus, vocoderSum, vocWet, carrierHz);
       modBus.connect(consonantHP).connect(conWet);
       modBus.connect(dryGain);
 
@@ -1483,6 +1486,9 @@ if __name__ == "__main__":
       carrierOsc2 = graph.carrierOsc2;
       bandAnalysers = graph.bandAnalysers;
 
+      scope = audioCtx.createAnalyser();
+      scope.fftSize = 1024;
+      masterOutGain.connect(scope);
       previewAnalyser = audioCtx.createAnalyser();
       previewAnalyser.fftSize = 64;
 
@@ -1671,6 +1677,7 @@ if __name__ == "__main__":
     }
 
     function schedulePreloadTtsToMp4() {
+      preloadedTtsPackage = null;
       clearTimeout(preloadDebounceTimer);
       preloadDebounceTimer = setTimeout(() => {
         preloadTtsToMp4Wrapper({ scroll: false, toast: false });
@@ -3302,6 +3309,7 @@ if __name__ == "__main__":
       const vidCtx = vidCanvas ? vidCanvas.getContext("2d") : null;
       const fftBinData = new Uint8Array(32);
 
+      const trace = new Float32Array(1024);
       const tick = (nowMs) => {
         const t = nowMs / 1000.0;
 
@@ -3340,6 +3348,13 @@ if __name__ == "__main__":
           }
         }
 
+        if (scope && specCtx && isPlaying) {
+          scope.getFloatTimeDomainData(trace);
+          specCtx.beginPath();
+          specCtx.strokeStyle = '#ffca76';
+          trace.forEach((v,i)=>specCtx.lineTo(i*specCanvas.width/1024,48-v*46));
+          specCtx.stroke();
+        }
         if (vidCtx && vidCanvas) {
           const showGuide = document.getElementById("showVisorGuideToggle")?.checked ?? true;
           let liveRms = 0;
@@ -3459,6 +3474,7 @@ if __name__ == "__main__":
     }
 
     async function initWorkbench() {
+      setupStudio();
       // Seed initial subtitle cues immediately so the UI renders populated on frame 1
       const initialText = (document.getElementById("ttsTextInput")?.value || "").trim() || PRESET_CUES[0];
       subtitleCues = distributeSubtitlesOverDuration(initialText, 3.2, 0.25);

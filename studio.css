@@ -1,0 +1,23 @@
+body {background:radial-gradient(ellipse at top,#25292d,transparent 850px),#090b0d!important}
+header h1, summary, #bank h2 {letter-spacing:.09em;font-weight:700}
+main section>div,details {background:linear-gradient(120deg,#21252b,#12151a 80%)!important;border:1px solid #393e44!important;box-shadow:inset 0 1px #ffffff13,0 6px 18px #0004!important}
+#bank,details {border-radius:12px;padding:18px}
+#bank,summary,#memory {font:13px 'JetBrains Mono',monospace}
+#voices,#pads {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:12px 0}
+#bank button,#saved {background:linear-gradient(#30363e,#22262b);border:1px solid #474d54;border-radius:5px;padding:10px 8px;text-align:left;box-shadow:0 2px 2px #0008;overflow-wrap:anywhere}
+#bank button:hover {border-color:#ffb055}
+#voices button[aria-pressed=true] {background:#441b16;color:#ffcabb;border-color:#ff5c45;box-shadow:inset 4px 0 #ff5039}
+#readout {background:repeating-linear-gradient(#ffffff04 0 1px,transparent 1px 4px),#100e09;color:#ffbc62;padding:14px;border-radius:5px;border:1px solid #54412b;margin-bottom:12px}
+#credit {color:#dfbea0;font-size:12px;margin-top:6px}
+#memory {display:flex;gap:7px;margin-bottom:18px}
+#saved {min-width:0;flex:1;color:white;background:#171a20}
+#bank small,details p {color:#bbc3cc;font:12px/1.6 Inter,sans-serif}
+summary {cursor:pointer;color:#ffc078}
+@media(max-width:1023px){
+ main>div.grid,main section {display:contents}
+ main {display:flex;flex-direction:column;gap:14px}
+ #bank {order:-1}
+ #sectionMp4Wrapper,details {order:2}
+ header {position:static!important}
+ main section>div,details {min-width:0;overflow-wrap:anywhere}
+}
