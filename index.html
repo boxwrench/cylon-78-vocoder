@@ -773,7 +773,7 @@
     // =========================================================================
   </script>
   <!-- Voice bank and audio effects -->
-  <script src="studio.js?v=4"></script>
+  <script src="studio.js?v=5"></script>
   <script src="reference.js?v=3"></script>
   <script src="vendor/omggif.js"></script>
   <script src="gif.js"></script>
@@ -1560,9 +1560,11 @@ if __name__ == "__main__":
             const cleanSeg = sanitizeSpeechSegment(displaySeg);
             if (!cleanSeg) continue;
 
-            let pcm = null;
+            let pcm = null, chorus = null;
             try {
-              pcm = (voiceIndex===3 && (dalekCache.get(speed + '|' + cleanSeg) || dalekDelivery(cleanSeg,samSpeed,samFs))) || sam.buf32(cleanSeg);
+              const espeak = cachedSpeech(speed, cleanSeg);
+              pcm = espeak?.pcm || espeak?.lead || (voiceIndex===3 && dalekDelivery(cleanSeg,samSpeed,samFs)) || sam.buf32(cleanSeg);
+              if (espeak?.left) chorus = [espeak.left, espeak.right];
             } catch (err) {
               console.warn("SamJs segment skipped:", cleanSeg, err);
             }
@@ -1572,7 +1574,7 @@ if __name__ == "__main__":
                 cleanPcm[k] = Number.isFinite(pcm[k]) ? Math.max(-1, Math.min(1, pcm[k])) : 0;
               }
               const segStartSec = padSec + totalLen / samFs;
-              if (cast) performances.push([totalLen,cast(cleanSeg,cleanPcm)]);
+              if (cast) performances.push([totalLen,chorus || cast(cleanSeg,cleanPcm)]);
               parts.push(cleanPcm);
               totalLen += cleanPcm.length;
               const segEndSec = padSec + totalLen / samFs;

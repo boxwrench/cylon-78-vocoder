@@ -6,8 +6,9 @@ Each challenge has a folder with its findings, so the next one starts from what 
 | Challenge | Voice | Status | Folder |
 | --- | --- | --- | --- |
 | Dalek delivery | Exterminator | Done: staccato British speech through eSpeak NG, live on the site | [dalek](dalek/README.md) |
+| Borg chorus | The Collective | Done: deep, flat, breathy eSpeak chorus, live on the site | [borg](borg/README.md) |
 
-The other nine voices have not been challenged yet.
+The other eight voices have not been challenged yet.
 
 ## How to run a challenge
 
@@ -33,7 +34,8 @@ The other nine voices have not been challenged yet.
    and anything that went wrong.
 
 Use the same test lines in every round so takes stay comparable. Do not commit copyrighted reference
-clips; describe them, or link to where they can be heard.
+clips; describe them, or link to where they can be heard. A reference clip is still the most useful
+input: the Borg recording showed a breathy, whispered layer that no description had mentioned.
 
 ## Tools
 

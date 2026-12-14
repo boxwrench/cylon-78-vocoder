@@ -165,7 +165,7 @@ function chooseVoice(index, values=bank[index].slice(3), effect=index===3 ? [1.6
   }
   voiceIndex = index;
   el('dalekFit').hidden = index!==3;
-  if (index===3) speechReady(undefined, 0);
+  if (espeakVoices[index]) speechReady(undefined, 0);
   el('carrierSlider').min = index===3 ? 40 : 65;
   el('carrierSlider').step = index===3 ? .1 : .5;
   el('claritySlider').max = index===3 ? .75 : .45;
@@ -431,48 +431,62 @@ function dalekDelivery(text, speed, fs) {
 }
 
 // eSpeak renders are asynchronous, so callers await speechReady() before synthesizing.
-const dalekCache = new Map();
-let dalekModule;
+// Exterminator and The Collective use eSpeak for typed speech; the other voices use SAM.
+const espeakVoices = {
+  3: {name: 'Exterminator', load: () => import('./dalek.js').then(m => m.dalekSpeech)},
+  4: {name: 'The Collective', load: () => import('./borg.js').then(m => m.borgSpeech)}
+};
+const speechCache = new Map();
+const speechPending = new Map();
+const speechModules = {};
+let espeakLoaded = false;
+
+function speechKey(voice, speed, segment) {
+  return voice + '|' + speed + '|' + segment;
+}
+
+// Cached eSpeak render for a segment of the current voice, or undefined to use SAM.
+function cachedSpeech(speed, segment) {
+  return speechCache.get(speechKey(voiceIndex, speed, segment));
+}
 
 function speechSegments(text) {
   return text.split(/\r?\n/).map(line=>line.trim()).filter(line=>line && !line.startsWith('#'))
     .flatMap(line=>line.split('|').map(s=>sanitizeSpeechSegment(s.trim())).filter(Boolean));
 }
 
-const dalekPending = new Map();
-let dalekLoaded = false;
-
 // Render one segment once, however many callers ask for it at the same time.
-function renderDalek(segment, speed) {
-  const key = speed + '|' + segment;
-  if (dalekCache.has(key)) return Promise.resolve();
-  if (!dalekPending.has(key)) {
-    dalekModule ??= import('./dalek.js');
-    dalekPending.set(key, dalekModule
-      .then(({dalekSpeech}) => dalekSpeech(segment, speed))
+function renderSpeech(voice, segment, speed) {
+  const key = speechKey(voice, speed, segment);
+  if (speechCache.has(key)) return Promise.resolve();
+  if (!speechPending.has(key)) {
+    speechModules[voice] ??= espeakVoices[voice].load();
+    speechPending.set(key, speechModules[voice]
+      .then(speak => speak(segment, speed))
       .then(speech => {
-        dalekLoaded = true;
+        espeakLoaded = true;
         if (speech?.rate !== 22050) return;
-        if (dalekCache.size > 60) dalekCache.clear();
-        dalekCache.set(key, speech.pcm);
+        if (speechCache.size > 60) speechCache.clear();
+        speechCache.set(key, speech);
       })
       .catch(err => {
-        dalekModule = null;
-        console.warn('eSpeak unavailable, Exterminator uses SAM:', err);
+        speechModules[voice] = null;
+        console.warn(`eSpeak unavailable, ${espeakVoices[voice].name} uses SAM:`, err);
       })
-      .finally(() => dalekPending.delete(key)));
+      .finally(() => speechPending.delete(key)));
   }
-  return dalekPending.get(key);
+  return speechPending.get(key);
 }
 
 // Waits up to `wait` ms for eSpeak. Past that, this take uses SAM and eSpeak keeps rendering
 // in the background for the next one, so a slow first download never leaves the page silent.
 async function speechReady(text, wait = 4000) {
   if (window._samEngineReady) await window._samEngineReady;
-  if (voiceIndex !== 3) return;
+  if (!espeakVoices[voiceIndex]) return;
   text ??= (el('ttsTextInput')?.value || '').trim() || PRESET_CUES[selectedPhraseIndex];
-  const jobs = speechSegments(text).map(segment => renderDalek(segment, presetState.speed));
+  const voice = voiceIndex;
+  const jobs = speechSegments(text).map(segment => renderSpeech(voice, segment, presetState.speed));
   const done = Promise.all(jobs);
-  if (!dalekLoaded && typeof showToast === 'function' && dalekPending.size) showToast('Loading the Exterminator voice (first time only)...');
+  if (!espeakLoaded && typeof showToast === 'function' && speechPending.size) showToast(`Loading the ${espeakVoices[voice].name} voice (first time only)...`);
   await Promise.race([done, new Promise(resolve => setTimeout(resolve, wait))]);
 }

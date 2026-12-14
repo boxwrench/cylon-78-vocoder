@@ -8,7 +8,7 @@ Turn typed speech, an audio file, or microphone input into a robotic voice in yo
 2. Switch between **Dry Modulator** and **Processed** audio to hear the effect. Try a preset or adjust the controls.
 3. Export a WAV, or use the video section to pair the audio with an image and export an MP4.
 
-Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator typed speech uses the bundled eSpeak NG engine, a 9 MB download that starts when you select that voice. If it is not ready within 4 seconds of pressing play, that line uses SAM and later lines use eSpeak.
+Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator and The Collective use the bundled eSpeak NG engine for typed speech, a 9 MB download that starts when you select either voice. If it is not ready within 4 seconds of pressing play, that line uses SAM and later lines use eSpeak.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | --- | --- | --- |
 | Centurion, Imperious Leader, Heavy Buzz | The Cylons of *Battlestar Galactica* (1978) | Original three sawtooth vocoder settings |
 | Exterminator | The Daleks in *Doctor Who* | Staccato British speech, pitch raised by 60%, nasal resonance and ring modulation |
-| The Collective | The Borg in *Star Trek* | Seven flat, individually synthesized voices in close unison, with gentle saturation and stereo spread |
+| The Collective | The Borg in *Star Trek* | A deep, flat chorus of seven voices and two whispers in close unison, with stereo spread |
 | Cyber Legion | Cybermen in *Doctor Who* | Triangle ring modulation, radio resonance and vocoder |
 | Signal Commander | Soundwave in *Transformers* | A second oscillator tuned a fifth above the first |
 | War Computer | WOPR in *WarGames* (1983) | Quantized speech and band-pass filtering |
@@ -37,7 +37,7 @@ In **Video studio**, choose **Follow voice** to select a scene automatically, or
 
 Use GitHub Pages or the local server described above for MP4 export. Opening the HTML as a local file can block the browser from encoding the artwork.
 
-The Collective uses pitch-shifted layers for microphone and file input. Typed speech uses seven SAM configurations. Dry Modulator preserves the single source. Processed Collective WAVs are stereo.
+The Collective uses pitch-shifted layers for microphone and file input. Typed speech uses nine eSpeak NG voices in close unison: five male voices at a level 79 Hz, two female voices an octave up and two whispered voices, detuned by up to 3% and spread across the stereo field. The settings are in [borg.js](borg.js). If eSpeak cannot load, typed speech uses seven SAM configurations. Dry Modulator plays the lead voice alone. Processed Collective WAVs are stereo.
 
 ## Animated GIF to MP4
 

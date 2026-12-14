@@ -45,7 +45,8 @@ async function engine() {
 }
 
 // eSpeak runs its command line once per instance; the compiled module is reused.
-async function espeak(args, pitch = dalekStyle.pitch) {
+// `files` maps paths under espeak-ng-data to text written before eSpeak starts, such as voices.
+export async function espeak(args, files = {}) {
   const module = await engine();
   const lines = [];
   const instance = await ESpeakNG({
@@ -57,13 +58,17 @@ async function espeak(args, pitch = dalekStyle.pitch) {
       return {};
     },
     preRun: [m => {
-      const dir = '/usr/local/share/espeak-ng-data/voices/!v';
-      try { m.FS.mkdirTree(dir); } catch {}
-      m.FS.writeFile(dir + '/dalek', variant(pitch));
+      for (const [name, text] of Object.entries(files)) {
+        const file = '/usr/local/share/espeak-ng-data/' + name;
+        try { m.FS.mkdirTree(file.slice(0, file.lastIndexOf('/'))); } catch {}
+        m.FS.writeFile(file, text);
+      }
     }]
   });
   return {lines, instance};
 }
+
+const dalekVoice = pitch => ({'voices/!v/dalek': variant(pitch)});
 
 const vowelStart = /^[aeiouAEIOUV@03]/;
 const isVowel = token => vowelStart.test(token.replace(/['",]/g, ''));
@@ -95,7 +100,7 @@ function stressed(tokens) {
 }
 
 export async function phonemeWords(text) {
-  const {lines} = await espeak(['-q', '-x', '--sep=_', '-v', dalekStyle.voice, text]);
+  const {lines} = await espeak(['-q', '-x', '--sep=_', '-v', dalekStyle.voice, text], dalekVoice(dalekStyle.pitch));
   return lines.map(line => line.trim()).filter(Boolean).map(line =>
     line.split(/\s+/).map(word => word.replace(/;/g, '').split('_').filter(t => t && t !== 'r-')).filter(w => w.length)
   ).filter(phrase => phrase.length);
@@ -108,7 +113,7 @@ function phonemeInput(phrases, style) {
   ).join(` ${style.wordPause} `)).join(` ${style.phrasePause} `) + ']]';
 }
 
-function readWav(bytes) {
+export function readWav(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 12, rate = 22050;
   while (offset + 8 <= view.byteLength) {
@@ -176,7 +181,7 @@ export async function dalekSpeech(text, speed = 1, style = dalekStyle) {
   if (!phrases.length) return null;
   const wpm = Math.round(Math.max(120, Math.min(320, style.wpm * speed)));
   const {instance} = await espeak(['-w', 'o.wav', '-v', style.voice + '+dalek', '-s', String(wpm), '-a', '200',
-    '-g', String(style.syllableGap), phonemeInput(phrases, style)], style.pitch);
+    '-g', String(style.syllableGap), phonemeInput(phrases, style)], dalekVoice(style.pitch));
   const {pcm, rate} = readWav(instance.FS.readFile('o.wav'));
   return {pcm: perform(pcm, rate, style), rate};
 }
