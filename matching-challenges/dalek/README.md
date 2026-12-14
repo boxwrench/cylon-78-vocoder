@@ -94,6 +94,11 @@ If eSpeak cannot load, SAM speaks the same staccato delivery (`dalekDelivery` in
   language. It loads only when Exterminator is selected, and the compiled module is reused.
 - **Speech engines are asynchronous, the app was not.** Every caller awaits `speechReady()` before
   synthesizing, and the rendered syllables are cached by text and speed.
+- **Do not wait for a download before starting audio.** Mobile browsers only start sound inside the
+  tap that asked for it. Playback creates the audio context first, waits at most 4 seconds for
+  eSpeak, then falls back to SAM for that line while eSpeak finishes in the background. Selecting
+  the voice starts the download early, and each line is rendered once even when several callers
+  ask for it.
 - **The effect blurs short gaps.** The pitch shifter uses a 60 ms window, so 70 ms gaps arrive as
   dips 10-15 dB down rather than silence.
 - **Bump the script version in `index.html`** (`studio.js?v=`) when changing scripts, or browsers can

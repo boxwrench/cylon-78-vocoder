@@ -165,7 +165,7 @@ function chooseVoice(index, values=bank[index].slice(3), effect=index===3 ? [1.6
   }
   voiceIndex = index;
   el('dalekFit').hidden = index!==3;
-  if (index===3) speechReady();
+  if (index===3) speechReady(undefined, 0);
   el('carrierSlider').min = index===3 ? 40 : 65;
   el('carrierSlider').step = index===3 ? .1 : .5;
   el('claritySlider').max = index===3 ? .75 : .45;
@@ -439,24 +439,40 @@ function speechSegments(text) {
     .flatMap(line=>line.split('|').map(s=>sanitizeSpeechSegment(s.trim())).filter(Boolean));
 }
 
-async function speechReady(text) {
+const dalekPending = new Map();
+let dalekLoaded = false;
+
+// Render one segment once, however many callers ask for it at the same time.
+function renderDalek(segment, speed) {
+  const key = speed + '|' + segment;
+  if (dalekCache.has(key)) return Promise.resolve();
+  if (!dalekPending.has(key)) {
+    dalekModule ??= import('./dalek.js');
+    dalekPending.set(key, dalekModule
+      .then(({dalekSpeech}) => dalekSpeech(segment, speed))
+      .then(speech => {
+        dalekLoaded = true;
+        if (speech?.rate !== 22050) return;
+        if (dalekCache.size > 60) dalekCache.clear();
+        dalekCache.set(key, speech.pcm);
+      })
+      .catch(err => {
+        dalekModule = null;
+        console.warn('eSpeak unavailable, Exterminator uses SAM:', err);
+      })
+      .finally(() => dalekPending.delete(key)));
+  }
+  return dalekPending.get(key);
+}
+
+// Waits up to `wait` ms for eSpeak. Past that, this take uses SAM and eSpeak keeps rendering
+// in the background for the next one, so a slow first download never leaves the page silent.
+async function speechReady(text, wait = 4000) {
   if (window._samEngineReady) await window._samEngineReady;
   if (voiceIndex !== 3) return;
   text ??= (el('ttsTextInput')?.value || '').trim() || PRESET_CUES[selectedPhraseIndex];
-  const speed = presetState.speed;
-  try {
-    dalekModule ??= import('./dalek.js');
-    const {dalekSpeech} = await dalekModule;
-    for (const segment of speechSegments(text)) {
-      const key = speed + '|' + segment;
-      if (dalekCache.has(key)) continue;
-      const speech = await dalekSpeech(segment, speed);
-      if (speech?.rate !== 22050) continue;
-      if (dalekCache.size > 60) dalekCache.clear();
-      dalekCache.set(key, speech.pcm);
-    }
-  } catch (err) {
-    dalekModule = null;
-    console.warn('eSpeak unavailable, Exterminator uses SAM:', err);
-  }
+  const jobs = speechSegments(text).map(segment => renderDalek(segment, presetState.speed));
+  const done = Promise.all(jobs);
+  if (!dalekLoaded && typeof showToast === 'function' && dalekPending.size) showToast('Loading the Exterminator voice (first time only)...');
+  await Promise.race([done, new Promise(resolve => setTimeout(resolve, wait))]);
 }

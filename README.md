@@ -8,7 +8,7 @@ Turn typed speech, an audio file, or microphone input into a robotic voice in yo
 2. Switch between **Dry Modulator** and **Processed** audio to hear the effect. Try a preset or adjust the controls.
 3. Export a WAV, or use the video section to pair the audio with an image and export an MP4.
 
-Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator typed speech uses the bundled eSpeak NG engine, a 9 MB download that loads when you select that voice.
+Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator typed speech uses the bundled eSpeak NG engine, a 9 MB download that starts when you select that voice. If it is not ready within 4 seconds of pressing play, that line uses SAM and later lines use eSpeak.
 
 ## Run locally
 

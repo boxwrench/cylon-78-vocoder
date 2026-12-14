@@ -773,7 +773,7 @@
     // =========================================================================
   </script>
   <!-- Voice bank and audio effects -->
-  <script src="studio.js?v=3"></script>
+  <script src="studio.js?v=4"></script>
   <script src="reference.js?v=3"></script>
   <script src="vendor/omggif.js"></script>
   <script src="gif.js"></script>
@@ -1970,6 +1970,7 @@ if __name__ == "__main__":
 
     async function startTestRun() {
       stopPlayback();
+      ensureAudioEngine();
       await speechReady();
       ensureAudioEngine();
       updateMixNodes();
@@ -2024,6 +2025,7 @@ if __name__ == "__main__":
 
     async function previewVideoWithAudio() {
       stopPlayback();
+      ensureAudioEngine();
       await speechReady();
       ensureAudioEngine();
 

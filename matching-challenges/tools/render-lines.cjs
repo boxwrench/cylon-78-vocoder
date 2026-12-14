@@ -63,7 +63,9 @@ async function renderInPage({voice, line, wav, dry}) {
     document.getElementById('ttsTextInput').value = line;
     pkg = (await preloadTtsToMp4Wrapper({})).stereoBuffer;
   }
-  const out = encodeWav16Bit([pkg.getChannelData(0)], pkg.sampleRate);
+  const channels = Array.from({length: pkg.numberOfChannels}, (_, c) => pkg.getChannelData(c));
+  const stereo = channels.length > 1 && channels[0].some((v, i) => v !== channels[1][i]);
+  const out = encodeWav16Bit(stereo ? channels : [channels[0]], pkg.sampleRate);
   const bytes = new Uint8Array(out instanceof Blob ? await out.arrayBuffer() : (out.buffer || out));
   let s = '';
   for (const b of bytes) s += String.fromCharCode(b);
