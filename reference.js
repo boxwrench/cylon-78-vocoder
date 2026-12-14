@@ -132,7 +132,7 @@ el('matchRef').onclick=async()=>{
     const {speed,pause_ms,carrier_hz,clarity}=presetState;
     let input=uploadedAudioBuffer;
     if(currentSourceTab==='synth') {
-      await window._samEngineReady;
+      await speechReady();
       if(run!==labRun) return;
       input=renderTextToSpeechBuffer(el('ttsTextInput').value.trim()||PRESET_CUES[selectedPhraseIndex],speed,pause_ms,ctx);
     }

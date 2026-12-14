@@ -773,8 +773,8 @@
     // =========================================================================
   </script>
   <!-- Voice bank and audio effects -->
-  <script src="studio.js?v=2"></script>
-  <script src="reference.js?v=2"></script>
+  <script src="studio.js?v=3"></script>
+  <script src="reference.js?v=3"></script>
   <script src="vendor/omggif.js"></script>
   <script src="gif.js"></script>
   <script src="demos.js"></script>
@@ -1562,7 +1562,7 @@ if __name__ == "__main__":
 
             let pcm = null;
             try {
-              pcm = sam.buf32(cleanSeg);
+              pcm = (voiceIndex===3 && (dalekCache.get(speed + '|' + cleanSeg) || dalekDelivery(cleanSeg,samSpeed,samFs))) || sam.buf32(cleanSeg);
             } catch (err) {
               console.warn("SamJs segment skipped:", cleanSeg, err);
             }
@@ -1725,7 +1725,7 @@ if __name__ == "__main__":
     async function preloadTtsToMp4Wrapper(opts = {}) {
       const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
       if (!OfflineCtx) return null;
-      if (window._samEngineReady) await window._samEngineReady;
+      await speechReady();
 
       const rawInput = (document.getElementById("ttsTextInput")?.value || "").trim();
       const lineText = rawInput || PRESET_CUES[selectedPhraseIndex];
@@ -1883,7 +1883,7 @@ if __name__ == "__main__":
         showToast("OfflineAudioContext unsupported in this browser");
         return;
       }
-      if (window._samEngineReady) await window._samEngineReady;
+      await speechReady();
 
       const targetFs = 24000;
       let sourceBuffer = null;
@@ -1970,7 +1970,7 @@ if __name__ == "__main__":
 
     async function startTestRun() {
       stopPlayback();
-      if (window._samEngineReady) await window._samEngineReady;
+      await speechReady();
       ensureAudioEngine();
       updateMixNodes();
 
@@ -2024,7 +2024,7 @@ if __name__ == "__main__":
 
     async function previewVideoWithAudio() {
       stopPlayback();
-      if (window._samEngineReady) await window._samEngineReady;
+      await speechReady();
       ensureAudioEngine();
 
       if (mp4AudioSourcePreference === "file" && uploadedAudioBuffer) {
@@ -2732,7 +2732,7 @@ if __name__ == "__main__":
       if (!OfflineCtx) {
         throw new Error("OfflineAudioContext is not supported in this browser");
       }
-      if (window._samEngineReady) await window._samEngineReady;
+      await speechReady();
 
       const targetFs = 48000;
       const padSec = 0.25;

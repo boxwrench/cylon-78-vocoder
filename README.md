@@ -8,7 +8,7 @@ Turn typed speech, an audio file, or microphone input into a robotic voice in yo
 2. Switch between **Dry Modulator** and **Processed** audio to hear the effect. Try a preset or adjust the controls.
 3. Export a WAV, or use the video section to pair the audio with an image and export an MP4.
 
-Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet.
+Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator typed speech uses the bundled eSpeak NG engine, a 9 MB download that loads when you select that voice.
 
 ## Run locally
 
@@ -21,7 +21,7 @@ Cylon-78 is an unofficial fan project. These browser effects are original interp
 | Preset | Inspiration | Processing |
 | --- | --- | --- |
 | Centurion, Imperious Leader, Heavy Buzz | The Cylons of *Battlestar Galactica* (1978) | Original three sawtooth vocoder settings |
-| Exterminator | The Daleks in *Doctor Who* | Pitch raised by 60%, nasal resonance and ring modulation |
+| Exterminator | The Daleks in *Doctor Who* | Staccato British speech, pitch raised by 60%, nasal resonance and ring modulation |
 | The Collective | The Borg in *Star Trek* | Seven flat, individually synthesized voices in close unison, with gentle saturation and stereo spread |
 | Cyber Legion | Cybermen in *Doctor Who* | Triangle ring modulation, radio resonance and vocoder |
 | Signal Commander | Soundwave in *Transformers* | A second oscillator tuned a fifth above the first |
@@ -51,6 +51,8 @@ GIFs play without the helmet scanner. Subtitles still work. The browser samples 
 
 Exterminator defaults to a 33 Hz ring, 60% clarity, 1.6× pitch and 1150 Hz resonance. Choose **Exterminator Classic** in Reference Lab for the original sound. Select Exterminator again to restore the refined voice.
 
+Typed Exterminator speech uses [eSpeak NG](https://github.com/espeak-ng/espeak-ng) in a British Received Pronunciation voice instead of SAM. Each syllable is spoken separately at a level 141 Hz with equal loudness, a short rise in pitch on each syllable, light distortion and 70 ms gaps. The pitch stays level instead of lifting or falling at the end of a phrase. The speed slider scales the 215 words per minute default. If eSpeak cannot load, for example when the page is opened as a local file, SAM speaks the same staccato delivery. Microphone and file input keep your own delivery. The settings are in `dalekStyle` in [dalek.js](dalek.js).
+
 Select a voice, then type the same words as the reference or load a recording of yourself saying them in the file tab. Open **Reference Lab** under the voice bank and select a short, clean reference clip. WAV and MP3 are good choices. Video works only when the browser can decode its audio. Processing stays local.
 
 **Match reference** compares up to six seconds from the start of each clip. It tests carrier and clarity settings, with pitch and resonance variations for Exterminator and clarity alone for The Collective. Exterminator scans carrier settings from 40 to 110 Hz (20 to 55 Hz ring modulation) and clarity up to 75%. A second pass checks nearby settings around the closest result, including the current voice. The plots show time from left to right and frequency from 100 Hz to 8 kHz from bottom to top. Brighter areas have more energy.
@@ -66,3 +68,7 @@ Ideas for future updates, in no fixed order.
 - **Visual effects** — optional scanner over GIFs and audio-reactive motion controls.
 - **Voice tools** — customizable effects chains, musical MIDI vocoding and a multi-voice dialogue sequencer.
 - **Sharing** — shareable preset links, batch exports and offline installation.
+
+## License
+
+Cylon-78 is released under the [GNU General Public License v3.0](LICENSE) because it bundles eSpeak NG, which uses that license. You can use, change and share it, including your changes, under the same terms. [vendor/espeak-ng](vendor/espeak-ng) holds the unmodified eSpeak NG build with its license. omggif keeps its own license in [vendor/omggif.js](vendor/omggif.js).

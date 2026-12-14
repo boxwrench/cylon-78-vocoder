@@ -165,6 +165,7 @@ function chooseVoice(index, values=bank[index].slice(3), effect=index===3 ? [1.6
   }
   voiceIndex = index;
   el('dalekFit').hidden = index!==3;
+  if (index===3) speechReady();
   el('carrierSlider').min = index===3 ? 40 : 65;
   el('carrierSlider').step = index===3 ? .1 : .5;
   el('claritySlider').max = index===3 ? .75 : .45;
@@ -352,4 +353,110 @@ function createMeter() {
     ctx.fillRect(-.85,-57,1.7,58);
     ctx.restore();
   };
+}
+
+// Exterminator delivery: every syllable is spoken on its own at one level pitch,
+// with a hard attack, a short cut-off and equal loudness, so the line hammers
+// through to the end instead of falling away or lifting.
+const samVowels = new Set(['IY','IH','EH','AE','AA','AH','AO','UH','AX','IX','ER','UX','OH','EY','AY','OY','AW','OW','UW','UL','UM','UN']);
+const samPairs = new Set([...samVowels,'RX','LX','WX','YX','WH','NX','DX','SH','TH','/H','/X','ZH','DH','CH','GX','KX']);
+
+function samSyllables(word) {
+  const tokens = [];
+  for (let i=0; i<word.length;) {
+    const pair = word.slice(i,i+2);
+    const size = samPairs.has(pair) ? 2 : 1;
+    tokens.push(word.slice(i,i+size).replace(/[0-9]/g,''));
+    i += size;
+    while (/[0-9]/.test(word[i] || '')) i++;
+  }
+  const nuclei = tokens.flatMap((t,i)=>samVowels.has(t) ? [i] : []);
+  if (!nuclei.length) return tokens.length ? [tokens.join('')] : [];
+  const cuts = nuclei.slice(1).map((v,k)=>{
+    const gap = v - nuclei[k] - 1;
+    if (gap > 1 && 'RLWY'.includes(tokens[v-1]) && 'PBTDKGFV'.includes(tokens[v-2])) return v - 2;
+    return gap > 0 ? v - 1 : v;
+  });
+  const out = [];
+  let start = 0;
+  for (const cut of [...cuts, tokens.length]) {
+    out.push(tokens.slice(start,cut).map(t=>samVowels.has(t) ? t+'5' : t).join(''));
+    start = cut;
+  }
+  return out;
+}
+
+function trimSilence(pcm, threshold=.02) {
+  let a = 0, b = pcm.length;
+  while (a < b && Math.abs(pcm[a]) < threshold) a++;
+  while (b > a && Math.abs(pcm[b-1]) < threshold) b--;
+  return pcm.subarray(a,b);
+}
+
+function dalekDelivery(text, speed, fs) {
+  const phonemes = window.SamJs.convert ? window.SamJs.convert(text) : null;
+  if (!phonemes) return null;
+  const words = phonemes.replace(/[.,?!-]/g,' ').trim().split(/\s+/).filter(Boolean);
+  const syllables = words.map(samSyllables);
+  const count = syllables.flat().length;
+  if (!count) return null;
+  const quick = Math.max(50, Math.round(speed * .88));
+  const voice = new window.SamJs({pitch:74, speed:quick, throat:120, mouth:125, singmode:true, phonetic:true});
+  const held = new window.SamJs({pitch:74, speed:Math.round(quick*1.45), throat:120, mouth:125, singmode:true, phonetic:true});
+  const parts = [];
+  let index = 0;
+  for (const [w,word] of syllables.entries()) {
+    for (const [s,syllable] of word.entries()) {
+      const last = ++index === count;
+      let pcm;
+      try { pcm = trimSilence((last ? held : voice).buf32(syllable, true)); } catch { pcm = null; }
+      if (!pcm?.length) continue;
+      let peak = 0;
+      for (const v of pcm) peak = Math.max(peak, Math.abs(v));
+      const shaped = new Float32Array(pcm.length);
+      const attack = Math.round(fs*.004), release = Math.round(fs*.018);
+      for (let i=0; i<pcm.length; i++) {
+        const accent = 1 + .25*Math.exp(-i/(fs*.03));
+        const edge = Math.min(1, i/attack, (pcm.length-i)/release);
+        shaped[i] = pcm[i]/(peak||1)*.9*accent*edge;
+      }
+      parts.push(shaped);
+      if (!last) parts.push(new Float32Array(Math.round(fs*(s === word.length-1 ? .11 : .065))));
+    }
+  }
+  const out = new Float32Array(parts.reduce((n,p)=>n+p.length,0));
+  let offset = 0;
+  for (const p of parts) { out.set(p,offset); offset += p.length; }
+  return out;
+}
+
+// eSpeak renders are asynchronous, so callers await speechReady() before synthesizing.
+const dalekCache = new Map();
+let dalekModule;
+
+function speechSegments(text) {
+  return text.split(/\r?\n/).map(line=>line.trim()).filter(line=>line && !line.startsWith('#'))
+    .flatMap(line=>line.split('|').map(s=>sanitizeSpeechSegment(s.trim())).filter(Boolean));
+}
+
+async function speechReady(text) {
+  if (window._samEngineReady) await window._samEngineReady;
+  if (voiceIndex !== 3) return;
+  text ??= (el('ttsTextInput')?.value || '').trim() || PRESET_CUES[selectedPhraseIndex];
+  const speed = presetState.speed;
+  try {
+    dalekModule ??= import('./dalek.js');
+    const {dalekSpeech} = await dalekModule;
+    for (const segment of speechSegments(text)) {
+      const key = speed + '|' + segment;
+      if (dalekCache.has(key)) continue;
+      const speech = await dalekSpeech(segment, speed);
+      if (speech?.rate !== 22050) continue;
+      if (dalekCache.size > 60) dalekCache.clear();
+      dalekCache.set(key, speech.pcm);
+    }
+  } catch (err) {
+    dalekModule = null;
+    console.warn('eSpeak unavailable, Exterminator uses SAM:', err);
+  }
 }
