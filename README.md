@@ -59,6 +59,10 @@ Select a voice, then type the same words as the reference or load a recording of
 
 Compare **Current** with the five ranked alternatives using the level-matched A/B buttons. The score measures the average spectral shape across the clip. A lower difference can reflect the speaker, music or recording quality as well as the effect. Listen before choosing **Apply selection**, then **Save** to keep it in this browser. Rerun the comparison after changing the source.
 
+## Matching challenges
+
+[matching-challenges](matching-challenges/README.md) records how voices are tuned towards their inspirations: a step-by-step method, render and analysis tools, and a write-up per challenge, starting with the [Dalek delivery](matching-challenges/dalek/README.md).
+
 ## Roadmap
 
 Ideas for future updates, in no fixed order.
