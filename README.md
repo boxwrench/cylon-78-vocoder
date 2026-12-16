@@ -8,7 +8,16 @@ Turn typed speech, an audio file, or microphone input into a robotic voice in yo
 2. Switch between **Dry Modulator** and **Processed** audio to hear the effect. Try a preset or adjust the controls.
 3. Export a WAV, or use the video section to pair the audio with an image and export an MP4.
 
-Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator and The Collective use the bundled eSpeak NG engine for typed speech, a 9 MB download that starts when you select either voice. If it is not ready within 4 seconds of pressing play, that line uses SAM and later lines use eSpeak.
+Microphone input requires browser permission. MP4 export depends on browser codec support. The page loads Tailwind CSS, SAM, Mediabunny, and Google Fonts over the internet. Exterminator and The Collective use the bundled eSpeak NG engine for typed speech, a 1.3 MB download that starts when you select either voice. If it is not ready within 4 seconds of pressing play, that line uses SAM and later lines use eSpeak.
+
+## Install as an app
+
+The workbench installs on phones, tablets and computers as an app with its own icon and works offline afterwards.
+
+- **iPhone and iPad:** open the site in Safari, tap **Share**, then **Add to Home Screen**. The **INSTALL** button in the header shows these steps.
+- **Android and desktop Chrome or Edge:** tap **INSTALL** in the header, or **Install app** in the browser menu.
+
+The first visit stores the page, both eSpeak voices, Tailwind and SAM for offline use. Video export libraries and fonts are stored the first time you use them. [sw.js](sw.js) handles the offline copy: change `VERSION` in it whenever a deploy changes a stored file, so installed apps pick up the new version.
 
 ## Run locally
 
@@ -71,8 +80,8 @@ Ideas for future updates, in no fixed order.
 - **Playback** — speed control, reverse, ping-pong, repeat counts, hold the final frame or fit one cycle to the narration.
 - **Visual effects** — optional scanner over GIFs and audio-reactive motion controls.
 - **Voice tools** — customizable effects chains, musical MIDI vocoding and a multi-voice dialogue sequencer.
-- **Sharing** — shareable preset links, batch exports and offline installation.
+- **Sharing** — shareable preset links and batch exports.
 
 ## License
 
-Cylon-78 is released under the [GNU General Public License v3.0](LICENSE) because it bundles eSpeak NG, which uses that license. You can use, change and share it, including your changes, under the same terms. [vendor/espeak-ng](vendor/espeak-ng) holds the unmodified eSpeak NG build with its license. omggif keeps its own license in [vendor/omggif.js](vendor/omggif.js).
+Cylon-78 is released under the [GNU General Public License v3.0](LICENSE) because it bundles eSpeak NG, which uses that license. You can use, change and share it, including your changes, under the same terms. [vendor/espeak-ng](vendor/espeak-ng) holds the eSpeak NG build, trimmed to English, with its license and the script that trimmed it. omggif keeps its own license in [vendor/omggif.js](vendor/omggif.js).

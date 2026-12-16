@@ -32,6 +32,8 @@ header h1+span {background:#b23b21!important;border-radius:0!important;color:#ff
 .orbit {background:#bc4123;color:#ffefc8;font:42px/1 serif;padding:3px 5px;transform:rotate(-5deg);box-shadow:2px 2px #644637}
 .vent {flex:1;height:32px;max-width:240px;background:repeating-linear-gradient(90deg,#292923 0 4px,#fff4d7 5px,#b8ab8c 6px,#ded1af 7px 10px)}
 #audioStatusBadge {background:#231e17!important;color:#ffbd63!important;border:3px inset #827962!important}
+#installAppBtn {background:#b23b21!important;color:#fff6d6!important;border:3px outset #d0623f!important;border-radius:0!important;letter-spacing:.08em}
+#installAppBtn:active {border-style:inset!important}
 main section>div,details {
  position:relative;border:4px ridge #83938a!important;border-radius:5px!important;
  background:repeating-linear-gradient(112deg,#ffffff03 0 1px,transparent 1px 4px),linear-gradient(115deg,#3c5857,#253e3e 70%,#263938)!important;

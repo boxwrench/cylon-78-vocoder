@@ -96,7 +96,7 @@ If eSpeak cannot load or is slow, typed speech uses the seven SAM voices as befo
 - **Variant files cannot be read before eSpeak starts.** Its data is mounted after `preRun`, so the
   voice definitions are written into `borg.js` instead of copied at run time.
 - **Variants change timing.** Their `stressAdd` lines shift syllables by up to 50 ms between voices. Dropping them and stretching each voice to the lead keeps the unison tight.
-- **Nine eSpeak starts per line is too heavy for phones.** Each start instantiates an 18 MB module.
+- **Nine eSpeak starts per line is too heavy for phones.** Each start instantiated the 18 MB module of the time (1.3 MB since the English-only trim).
   Switching voices inside one SSML run needs one start per line.
 
 ## Next ideas

@@ -90,8 +90,9 @@ If eSpeak cannot load, SAM speaks the same staccato delivery (`dalekDelivery` in
 - **eSpeak crashes on narrow pitch ranges.** In the voice file, `pitch 139 1`, `139 10` and `139 20`
   produce no audio; `pitch 141 146` works. Without SSML, `<prosody range="0">` is not available, so
   the narrow voice range keeps the pitch level.
-- **The browser build is large.** The wasm is 18 MB (9 MB compressed) because it holds every
-  language. It loads only when Exterminator is selected, and the compiled module is reused.
+- **The browser build is large.** The npm wasm is 18 MB (9 MB compressed) because it holds every
+  language. It is now trimmed to English (1.3 MB) with `vendor/espeak-ng/trim-languages.py`, loads only
+  when an eSpeak voice is selected, and the compiled module is reused.
 - **Speech engines are asynchronous, the app was not.** Every caller awaits `speechReady()` before
   synthesizing, and the rendered syllables are cached by text and speed.
 - **Do not wait for a download before starting audio.** Mobile browsers only start sound inside the

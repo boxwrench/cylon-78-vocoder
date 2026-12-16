@@ -3,6 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#ded1af" />
+  <meta name="description" content="Electronic voice laboratory: robot voices, vocoder and speech, all on your device." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="Cylon-78" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="icons/favicon.png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
   <title>Cylon-78 // Deterministic Vocoder & TTS Workbench</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
@@ -236,7 +245,7 @@
       border-radius: 4px;
     }
   </style>
-<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="studio.css?v=2">
 </head>
 <body class="min-h-screen antialiased selection:bg-red-500/30 selection:text-red-200">
 
@@ -269,6 +278,7 @@
               <div id="visorEye" class="visor-eye"></div>
             </div>
           </div>
+          <button id="installAppBtn" type="button" class="mono hidden rounded-md border border-red-500/40 bg-red-500/10 px-2.5 py-1 text-xs font-semibold text-red-300 hover:bg-red-500/20">INSTALL</button>
           <span id="audioStatusBadge" class="mono rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300">STANDBY</span>
         </div>
       </div>
@@ -3455,5 +3465,35 @@ if __name__ == "__main__":
       initWorkbench();
     }
   </script>
+<script>
+  // Installable app: offline cache plus an Install button where the browser allows it.
+  (function () {
+    if ("serviceWorker" in navigator && location.protocol !== "file:") {
+      window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((err) => console.warn("Offline mode unavailable:", err)));
+    }
+    const btn = document.getElementById("installAppBtn");
+    const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    if (!btn || standalone) return;
+    let deferred = null;
+    window.addEventListener("beforeinstallprompt", (event) => {
+      event.preventDefault();
+      deferred = event;
+      btn.classList.remove("hidden");
+    });
+    window.addEventListener("appinstalled", () => btn.classList.add("hidden"));
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (ios) btn.classList.remove("hidden");
+    btn.addEventListener("click", async () => {
+      if (deferred) {
+        deferred.prompt();
+        await deferred.userChoice;
+        deferred = null;
+        btn.classList.add("hidden");
+      } else if (ios) {
+        showToast("Tap Share, then Add to Home Screen");
+      }
+    });
+  })();
+</script>
 </body>
 </html>
